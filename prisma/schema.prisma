@@ -1,0 +1,100 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false) @map("email_verified")
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  remixes  Remix[]
+  accounts Account[]
+  sessions Session[]
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  userId                String
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?    @map("id_token")
+  accessTokenExpiresAt  DateTime?  @map("access_token_expires_at")
+  refreshTokenExpiresAt DateTime?  @map("refresh_token_expires_at")
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  expiresAt DateTime @map("expires_at")
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  userId    String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Remix {
+  id             String   @id @default(cuid())
+  userId         String
+  sourceUrl      String   @map("source_url")
+  platform       String
+  title          String?
+  status         String   @default("draft")
+  thumbnailUrl   String?  @map("thumbnail_url")
+  originalVideo  String?  @map("original_video")
+  remixedVideo   String?  @map("remixed_video")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  socialPosts  SocialPost[]
+
+  @@map("remixes")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model SocialPost {
+  id          String   @id @default(cuid())
+  remixId     String   @map("remix_id")
+  platform    String
+  status      String   @default("pending")
+  postUrl     String?  @map("post_url")
+  scheduledAt DateTime? @map("scheduled_at")
+  postedAt    DateTime? @map("posted_at")
+  error       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  remix Remix @relation(fields: [remixId], references: [id], onDelete: Cascade)
+
+  @@map("social_posts")
+}
