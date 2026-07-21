@@ -3,10 +3,11 @@
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, Clock, Download, Film, Globe, Sparkles, Video, Wand2, LogIn, Loader2 } from "lucide-react"
+import { ArrowLeft, Clock, Download, Film, Globe, Sparkles, Video, Wand2, LogIn, Loader2, Sun, Moon } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
+
+import { useTheme } from "@/components/theme-provider"
 
 interface SocialPostSummary {
   id: string
@@ -28,7 +29,7 @@ interface RemixEntry {
 }
 
 export default function HistoryPage() {
-  const router = useRouter()
+  const { theme, toggleTheme } = useTheme()
   const [entries, setEntries] = useState<RemixEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [authed, setAuthed] = useState(true)
@@ -92,6 +93,14 @@ export default function HistoryPage() {
               <span className="text-lg font-bold tracking-tight">Historial</span>
             </div>
           </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => toggleTheme()}
+            aria-label={theme === "dark" ? "Modo claro" : "Modo oscuro"}
+          >
+            {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+          </Button>
         </div>
       </header>
 

@@ -84,12 +84,17 @@ export async function remixVideo(absInput: string, options: RemixOptions): Promi
 
   // Video filters chain
   // 1. Trim
-  let trimV = ""
+  let trimFilter = ""
   if (needTrim) {
     const ss = options.trimStart ?? 0
     const dur = options.trimEnd ?? 0
-    if (ss > 0) inputs = `-ss ${ss} -i "${absInput}"`
-    if (dur > 0) trimV = `,trim=duration=${dur},setpts=PTS-STARTPTS`
+    if (ss > 0) {
+      // Use seek before input for efficiency, keep original input reference
+      inputs = `-ss ${ss} -i "${absInput}"`
+    }
+    if (dur > 0) {
+      trimFilter = `,trim=duration=${dur},setpts=PTS-STARTPTS`
+    }
   }
 
   // 2. Aspect ratio (crop)
@@ -107,14 +112,16 @@ export async function remixVideo(absInput: string, options: RemixOptions): Promi
 
     if (srcR > dstR) {
       const cw = Math.round(H * dstR)
-      vfParts.push(`[0:v]crop=${cw}:${H}:${Math.round((W - cw) / 2)}:0,scale=${asp.w}:${asp.h}${trimV},setsar=1[vA]`)
+      vfParts.push(`[0:v]crop=${cw}:${H}:${Math.round((W - cw) / 2)}:0,scale=${asp.w}:${asp.h}${trimFilter},setsar=1[vA]`)
     } else {
       const ch = Math.round(W / dstR)
-      vfParts.push(`[0:v]crop=${W}:${ch}:0:${Math.round((H - ch) / 2)},scale=${asp.w}:${asp.h}${trimV},setsar=1[vA]`)
+      vfParts.push(`[0:v]crop=${W}:${ch}:0:${Math.round((H - ch) / 2)},scale=${asp.w}:${asp.h}${trimFilter},setsar=1[vA]`)
     }
     lastV = "vA"
   } else if (needTrim) {
-    vfParts.push(`[0:v]${trimV.substring(1)},setpts=PTS-STARTPTS[vA]`)
+    // trimFilter starts with a comma, so substring(1) removes it
+    const trimPart = trimFilter ? trimFilter.substring(1) : "trim=0,setpts=PTS-STARTPTS"
+    vfParts.push(`[0:v]${trimPart}[vA]`)
     lastV = "vA"
   }
 

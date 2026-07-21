@@ -3,9 +3,9 @@ import "./globals.css"
 import { Providers } from "@/lib/providers"
 
 export const metadata: Metadata = {
-  title: "Reels Remixer — Remixea. Publica. Crece.",
+  title: "Agenzy — Marketing Suite para Agencias",
   description:
-    "Descarga, remixea y publica videos de Instagram, TikTok y YouTube Shorts. La herramienta definitiva para marketing de afiliados.",
+    "Gestiona múltiples clientes, clona estrategias, genera guiones con IA, planifica contenido semanal y publica en todas las redes desde un solo lugar.",
 }
 
 export default function RootLayout({
@@ -14,7 +14,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="es" className="h-full">
+    <html lang="es" className="h-full" suppressHydrationWarning>
       <body className="min-h-screen bg-background text-foreground font-sans antialiased">
         <Providers>{children}</Providers>
       </body>

@@ -75,7 +75,7 @@ export default function LoginPage() {
             <Sparkles className="h-5 w-5 text-white" />
           </div>
           <span className="text-xl font-bold tracking-tight">
-            Reels<span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-500 to-pink-500">Remixer</span>
+            Agenzy
           </span>
         </Link>
 
@@ -83,7 +83,7 @@ export default function LoginPage() {
           <CardHeader className="text-center">
             <CardTitle className="text-2xl">Bienvenido</CardTitle>
             <CardDescription>
-              Inicia sesión o crea una cuenta para guardar tus remixes
+              Inicia sesión o crea una cuenta para gestionar tus clientes
             </CardDescription>
           </CardHeader>
           <CardContent>

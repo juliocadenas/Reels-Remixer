@@ -1,4 +1,4 @@
-import type { Platform, VideoMeta } from "./platforms"
+import type { VideoMeta } from "./platforms"
 
 export interface DownloadResult {
   filePath: string

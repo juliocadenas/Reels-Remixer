@@ -8,17 +8,19 @@ datasource db {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false) @map("email_verified")
-  image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id              String    @id @default(cuid())
+  name            String
+  email           String    @unique
+  emailVerified   Boolean   @default(false) @map("email_verified")
+  image           String?
+  platformTokens  String?   @map("platform_tokens")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  remixes  Remix[]
-  accounts Account[]
-  sessions Session[]
+  ownedClients Client[]
+  remixes      Remix[]
+  accounts     Account[]
+  sessions     Session[]
 }
 
 model Account {
@@ -54,9 +56,104 @@ model Session {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+/// Cliente de la agencia
+model Client {
+  id        String   @id @default(cuid())
+  ownerId   String   @map("owner_id")
+  name      String
+  slug      String   @unique
+  niche     String?
+  brandKit  String?  @map("brand_kit")
+  aiConfig  String?  @map("ai_config")
+  status    String   @default("active")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner        User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  strategy     Strategy?
+  remixes      Remix[]
+  socialPosts  SocialPost[]
+  socialAccounts SocialAccount[]
+  contentSlots ContentSlot[]
+  competitors  Competitor[]
+  leads        Lead[]
+  reports      Report[]
+
+  @@map("clients")
+}
+
+/// Cuentas de redes sociales conectadas por cliente
+model SocialAccount {
+  id          String   @id @default(cuid())
+  clientId    String   @map("client_id")
+  platform    String
+  handle      String
+  credentials String?
+  analytics   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("social_accounts")
+}
+
+/// Estrategia de contenido clonada o generada para un cliente
+model Strategy {
+  id         String   @id @default(cuid())
+  clientId   String   @unique @map("client_id")
+  blueprint  String
+  sourceUrls String   @map("source_urls")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  client       Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  contentSlots ContentSlot[]
+
+  @@map("strategies")
+}
+
+/// Slot de contenido planificado (calendario semanal)
+model ContentSlot {
+  id              String    @id @default(cuid())
+  clientId        String    @map("client_id")
+  strategyId      String?   @map("strategy_id")
+  scheduledAt     DateTime  @map("scheduled_at")
+  platform        String
+  contentType     String    @map("content_type")
+  script          String?
+  copy            String?
+  visualPrompt    String?   @map("visual_prompt")
+  remixId         String?   @unique @map("remix_id")
+  approvalStatus  String    @default("draft") @map("approval_status")
+  approvedBy      String?   @map("approved_by")
+  approvedAt      DateTime? @map("approved_at")
+  status          String    @default("planned")
+  abVariant       String?   @map("ab_variant")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  client   Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  strategy Strategy? @relation(fields: [strategyId], references: [id])
+  remix    Remix?   @relation(fields: [remixId], references: [id])
+
+  @@map("content_slots")
+}
+
+/// Video descargado / remixado (core existente)
 model Remix {
   id             String   @id @default(cuid())
-  userId         String
+  clientId       String?  @map("client_id")
+  userId         String   @map("user_id")
   sourceUrl      String   @map("source_url")
   platform       String
   title          String?
@@ -67,34 +164,80 @@ model Remix {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client       Client? @relation(fields: [clientId], references: [id])
   socialPosts  SocialPost[]
+  contentSlot  ContentSlot?
 
   @@map("remixes")
 }
 
-model Verification {
-  id         String   @id @default(cuid())
-  identifier String
-  value      String
-  expiresAt  DateTime @map("expires_at")
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-}
-
+/// Publicación en plataforma social
 model SocialPost {
-  id          String   @id @default(cuid())
-  remixId     String   @map("remix_id")
+  id          String    @id @default(cuid())
+  clientId    String?   @map("client_id")
+  remixId     String    @map("remix_id")
   platform    String
-  status      String   @default("pending")
-  postUrl     String?  @map("post_url")
+  status      String    @default("pending")
+  postUrl     String?   @map("post_url")
   scheduledAt DateTime? @map("scheduled_at")
   postedAt    DateTime? @map("posted_at")
   error       String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  remix Remix @relation(fields: [remixId], references: [id], onDelete: Cascade)
+  remix  Remix   @relation(fields: [remixId], references: [id], onDelete: Cascade)
+  client Client? @relation(fields: [clientId], references: [id])
 
   @@map("social_posts")
+}
+
+/// Lead capturado de comentarios/DMs/formularios
+model Lead {
+  id        String   @id @default(cuid())
+  clientId  String   @map("client_id")
+  source    String
+  handle    String?
+  message   String?
+  status    String   @default("new")
+  metadata  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("leads")
+}
+
+/// Competidor monitoreado
+model Competitor {
+  id        String    @id @default(cuid())
+  clientId  String    @map("client_id")
+  handle    String
+  platform  String
+  lastSync  DateTime? @map("last_sync")
+  snapshot  String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("competitors")
+}
+
+/// Reporte generado automáticamente (PDF/data)
+model Report {
+  id          String   @id @default(cuid())
+  clientId    String   @map("client_id")
+  type        String
+  periodStart DateTime @map("period_start")
+  periodEnd   DateTime @map("period_end")
+  pdfUrl      String?  @map("pdf_url")
+  data        String?
+  sentTo      String?  @map("sent_to")
+  createdAt   DateTime @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("reports")
 }

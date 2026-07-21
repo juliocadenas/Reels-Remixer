@@ -61,9 +61,7 @@ export function applyTemplate(id: string, vars: CopyVars): string | null {
   return tmpl.template(vars)
 }
 
-export function generateAICopy(vars: CopyVars): string {
-  const platform = vars.platform || "instagram"
-
+export function generateRandomCopy(vars: CopyVars): string {
   const hooks = [
     "😱 NO vas a creer lo que descubrí...",
     "🔥 Esto cambió mi forma de ver el marketing",

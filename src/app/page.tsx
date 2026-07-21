@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { Separator } from "@/components/ui/separator"
+
 import {
   ArrowRight,
   BarChart3,
@@ -14,21 +14,23 @@ import {
   DownloadCloud,
   Film,
   Globe,
-  LayoutDashboard,
   Loader2,
+  Moon,
   Music,
   Scissors,
   Send,
   Share2,
   Sparkles,
-  Trash2,
+  Sun,
   Video,
   Wand2,
 } from "lucide-react"
+import Image from "next/image"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { UserMenu } from "@/components/user-menu"
+import { useTheme } from "@/components/theme-provider"
 
 interface VideoResult {
   remixId?: string
@@ -70,6 +72,7 @@ const steps = [
 
 export default function Home() {
   const router = useRouter()
+  const { theme, toggleTheme } = useTheme()
   const [url, setUrl] = useState("")
   const [downloading, setDownloading] = useState(false)
   const [result, setResult] = useState<VideoResult | null>(null)
@@ -120,7 +123,7 @@ export default function Home() {
               <Sparkles className="h-4 w-4 text-white" />
             </div>
             <span className="text-lg font-bold tracking-tight">
-              Reels<span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-500 to-pink-500">Remixer</span>
+              Agenzy
             </span>
           </div>
           <nav className="hidden items-center gap-6 md:flex">
@@ -130,6 +133,9 @@ export default function Home() {
             <a href="#features" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
               Features
             </a>
+            <Link href="/dashboard" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+              Dashboard
+            </Link>
             <Link href="/history" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
               Historial
             </Link>
@@ -141,6 +147,14 @@ export default function Home() {
                 Historial
               </Button>
             </Link>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => toggleTheme()}
+              aria-label={theme === "dark" ? "Modo claro" : "Modo oscuro"}
+            >
+              {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+            </Button>
             <UserMenu />
           </div>
         </div>
@@ -152,21 +166,21 @@ export default function Home() {
           <div className="mx-auto max-w-3xl text-center">
             <Badge variant="outline" className="mb-6 border-purple-500/30 bg-purple-500/10 px-4 py-1.5 text-purple-600 dark:text-purple-400">
               <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-              Marketing de afiliados × Videos virales
+              Agenzy — Marketing Suite para tu agencia
             </Badge>
 
             <h1 className="text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
-              Descarga, remixea y publica
+              Estrategia, contenido y publicación
               <br />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-500 via-pink-500 to-cyan-500">
-                en todas las redes
+                todo desde un solo lugar
               </span>
             </h1>
 
             <p className="mt-6 text-lg text-muted-foreground sm:text-xl">
-              Un solo link. Un solo editor. Múltiples plataformas.
+              Gestiona múltiples clientes, clona estrategias con IA, planifica contenido semanal
               <br />
-              Convierte cualquier reel, short o clip en contenido optimizado para cada red social.
+              y publica en todas las redes desde un solo panel.
             </p>
 
             {/* Input URL */}
@@ -247,10 +261,13 @@ export default function Home() {
                       />
                     ) : (
                       result.meta.thumbnail && (
-                        <img
+                        <Image
                           src={result.meta.thumbnail}
                           alt={result.meta.title || ""}
+                          width={640}
+                          height={360}
                           className="w-full rounded-lg"
+                          unoptimized
                         />
                       )
                     )}
@@ -387,10 +404,11 @@ export default function Home() {
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6 lg:px-8">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Sparkles className="h-4 w-4 text-purple-500" />
-            <span>ReelsRemixer — Para equipos de marketing que crecen en redes</span>
+            <span>Agenzy — Marketing Suite para agencias</span>
           </div>
           <div className="flex items-center gap-4 text-xs text-muted-foreground">
-            <span>Hecho con 💜 para afiliados</span>
+            <Link href="/dashboard" className="hover:text-foreground">Dashboard</Link>
+            <Link href="/studio" className="hover:text-foreground">Remix Studio</Link>
           </div>
         </div>
       </footer>

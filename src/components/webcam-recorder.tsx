@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button"
 import { Camera, Loader2, StopCircle, Video, VideoOff } from "lucide-react"
-import { useRef, useState, useCallback, useEffect } from "react"
+import { useRef, useState, useEffect } from "react"
 
 interface WebcamRecorderProps {
   onRecordingComplete: (fileName: string) => void

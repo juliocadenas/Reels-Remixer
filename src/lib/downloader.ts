@@ -1,6 +1,6 @@
-import { execSync } from "child_process"
+import { execFileSync } from "child_process"
 import { readdirSync } from "fs"
-import { detectPlatform, extractVideoId, type Platform, type VideoMeta } from "./platforms"
+import { detectPlatform, extractVideoId, type Platform } from "./platforms"
 import type { DownloadResult } from "./types"
 
 let ytdlMod: typeof import("@distube/ytdl-core") | null = null
@@ -15,8 +15,36 @@ async function getYtdl() {
   return ytdlMod
 }
 
+/** Validates that a URL is a safe http/https URL to prevent command injection */
+export function validateUrl(url: string): string {
+  if (typeof url !== "string" || url.length > 2048) {
+    throw new Error("Invalid URL: too long or not a string")
+  }
+
+  // Only wrap URL parsing in try/catch — our own validation errors should propagate
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw new Error("Invalid URL format")
+  }
+
+  if (!["http:", "https:"].includes(parsed.protocol)) {
+    throw new Error("Invalid URL protocol")
+  }
+
+  // Block URLs with shell-special characters (defense-in-depth with execFileSync)
+  // & is valid in URLs (query separators), ; is blocked as defense-in-depth
+  if (/[;`$|<>(){}!#~\n\r]/.test(url)) {
+    throw new Error("URL contains invalid characters")
+  }
+
+  return parsed.href
+}
+
 function getYtdlpJson(url: string) {
-  const out = execSync(`yt-dlp --dump-json --no-download "${url}"`, {
+  const safeUrl = validateUrl(url)
+  const out = execFileSync("yt-dlp", ["--dump-json", "--no-download", safeUrl], {
     encoding: "utf-8",
     timeout: 30000,
     maxBuffer: 1024 * 1024,
@@ -31,11 +59,16 @@ function getYtdlpJson(url: string) {
 }
 
 function downloadWithYtdlp(url: string, platform: string, videoId: string): DownloadResult {
-  const info = getYtdlpJson(url)
+  const safeUrl = validateUrl(url)
+  const info = getYtdlpJson(safeUrl)
   const filename = `${platform}-${videoId}-${Date.now()}.%(ext)s`
   const output = `public/uploads/${filename}`
 
-  execSync(`yt-dlp -f "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best" -o "${output}" "${url}"`, {
+  execFileSync("yt-dlp", [
+    "-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+    "-o", output,
+    safeUrl,
+  ], {
     timeout: 180000,
     encoding: "utf-8",
     maxBuffer: 50 * 1024 * 1024,
