@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
       if (account.platform === "instagram" && creds.accessToken) {
         stats = await syncInstagramAnalytics(creds.accessToken)
       } else {
-        stats = generateMockStats(account.platform)
+        stats = generateMockStats()
       }
 
       await prisma.socialAccount.update({

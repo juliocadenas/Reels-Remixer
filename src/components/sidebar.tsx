@@ -12,6 +12,7 @@ import {
   Film,
   Globe,
   LayoutDashboard,
+  Link2,
   MessageSquare,
   Sparkles,
   Target,
@@ -31,6 +32,7 @@ const navItems = [
   { href: "/designer", label: "Diseñador", icon: Wand2 },
   { href: "/crm", label: "CRM", icon: Users },
   { href: "/inbox", label: "Inbox", icon: MessageSquare },
+  { href: "/settings", label: "Conexiones", icon: Link2 },
   { href: "/history", label: "Historial", icon: Globe },
 ]
 

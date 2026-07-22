@@ -48,7 +48,7 @@ export function StrategyWizard() {
   const [platform, setPlatform] = useState("instagram")
   const [analyzing, setAnalyzing] = useState(false)
   const [generating, setGenerating] = useState(false)
-  const [analysis, setAnalysis] = useState<Record<string, unknown> | null>(null)
+  const [analysis, setAnalysis] = useState<Record<string, any> | null>(null)
   const [blueprint, setBlueprint] = useState<Blueprint | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -108,7 +108,7 @@ export function StrategyWizard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           clientId: currentClient.id,
-          competitorHandle: analysis.handles?.handle || analysis.handle || extractHandle(url, platform),
+          competitorHandle: (analysis.handles as { handle?: string } | undefined)?.handle || (analysis.handle as string) || extractHandle(url, platform),
           competitorPlatform: platform,
           niche: currentClient.niche || "general",
           analysis,
@@ -205,7 +205,7 @@ export function StrategyWizard() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Target className="h-5 w-5 text-purple-500" />
-              Análisis de {analysis.handles?.handle || url}
+              Análisis de {(analysis.handles as { handle?: string } | undefined)?.handle || url}
             </CardTitle>
             <CardDescription>
               Revisa el análisis y genera un blueprint adaptado a {currentClient?.name || "tu cliente"}
