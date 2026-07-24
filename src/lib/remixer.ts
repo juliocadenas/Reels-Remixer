@@ -82,22 +82,21 @@ export async function remixVideo(absInput: string, options: RemixOptions): Promi
   let lastV = "0:v"
   let nextIdx = 1
 
-  // Video filters chain
-  // 1. Trim
-  let trimFilter = ""
+  // 1. Trim (smart seek + duration)
   if (needTrim) {
     const ss = options.trimStart ?? 0
     const dur = options.trimEnd ?? 0
     if (ss > 0) {
-      // Use seek before input for efficiency, keep original input reference
+      // Seek before input for efficiency
       inputs = `-ss ${ss} -i "${absInput}"`
     }
     if (dur > 0) {
-      trimFilter = `,trim=duration=${dur},setpts=PTS-STARTPTS`
+      vfParts.push(`[0:v]trim=duration=${dur},setpts=PTS-STARTPTS[vT]`)
+      lastV = "vT"
     }
   }
 
-  // 2. Aspect ratio (crop)
+  // 2. Aspect ratio (crop + scale)
   if (needAspect) {
     const t = options.aspectRatio!
     const targets: Record<string, { w: number; h: number }> = {
@@ -112,16 +111,11 @@ export async function remixVideo(absInput: string, options: RemixOptions): Promi
 
     if (srcR > dstR) {
       const cw = Math.round(H * dstR)
-      vfParts.push(`[0:v]crop=${cw}:${H}:${Math.round((W - cw) / 2)}:0,scale=${asp.w}:${asp.h}${trimFilter},setsar=1[vA]`)
+      vfParts.push(`[0:v]crop=${cw}:${H}:${Math.round((W - cw) / 2)}:0,scale=${asp.w}:${asp.h},setsar=1[vA]`)
     } else {
       const ch = Math.round(W / dstR)
-      vfParts.push(`[0:v]crop=${W}:${ch}:0:${Math.round((H - ch) / 2)},scale=${asp.w}:${asp.h}${trimFilter},setsar=1[vA]`)
+      vfParts.push(`[0:v]crop=${W}:${ch}:0:${Math.round((H - ch) / 2)},scale=${asp.w}:${asp.h},setsar=1[vA]`)
     }
-    lastV = "vA"
-  } else if (needTrim) {
-    // trimFilter starts with a comma, so substring(1) removes it
-    const trimPart = trimFilter ? trimFilter.substring(1) : "trim=0,setpts=PTS-STARTPTS"
-    vfParts.push(`[0:v]${trimPart}[vA]`)
     lastV = "vA"
   }
 
@@ -170,7 +164,7 @@ export async function remixVideo(absInput: string, options: RemixOptions): Promi
     lastV = "vC"
   }
 
-  // Audio: mix original with music
+  // 6. Audio: mix original with music
   let audioMap = "0:a?"
   if (music && existsSync(music)) {
     const musicEsc = music.replace(/\\/g, "/").replace(/:/g, "\\:")
@@ -180,7 +174,7 @@ export async function remixVideo(absInput: string, options: RemixOptions): Promi
     audioMap = "[aout]"
   }
 
-  // Build full filter
+  // Build full filter graph
   let filterComplex = ""
   if (vfParts.length > 0 || afParts.length > 0) {
     filterComplex = [...vfParts, ...afParts].join(";")

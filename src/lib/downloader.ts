@@ -2,6 +2,7 @@ import { execFileSync } from "child_process"
 import { readdirSync } from "fs"
 import { detectPlatform, extractVideoId, type Platform } from "./platforms"
 import type { DownloadResult } from "./types"
+import { rateLimiters, type RateLimitResult } from "./rate-limiter"
 
 let ytdlMod: typeof import("@distube/ytdl-core") | null = null
 
@@ -147,6 +148,14 @@ const downloaders: Record<Platform, (id: string, url: string) => Promise<Downloa
 }
 
 export async function downloadFromUrl(url: string): Promise<DownloadResult> {
+  // Rate limit the heavy download operations
+  const limiter = rateLimiters.download
+  
+  const result = await limiter.check("127.0.0.1")
+  if (!result.success) {
+    throw new Error(`Rate limited: ${result.resetIn}s remaining until next request`)
+  }
+
   const platform = detectPlatform(url)
   const videoId = extractVideoId(url, platform)
 

@@ -3,6 +3,7 @@ import { publishToYouTube } from "./youtube"
 import { publishToInstagram } from "./instagram"
 import { publishToTikTok } from "./tiktok"
 import { publishToLinkedIn } from "./linkedin"
+import { rateLimiters } from "../rate-limiter"
 
 export type { PublishParams, PublishResult, PlatformCredentials }
 
@@ -35,6 +36,9 @@ export async function publishToPlatforms(
   const results: PublishResult[] = []
   const title = copy.split("\n")[0] || "Video"
 
+  // Rate limit cada plataforma para evitar saturación
+  const limiter = rateLimiters.publish
+  
   for (const platform of platforms) {
     const publisher = publisherMap[platform as Platform]
 
@@ -45,6 +49,13 @@ export async function publishToPlatforms(
         error: `Plataforma no soportada: ${platform}`,
       })
       continue
+    }
+
+    // Check rate limit
+    const rateLimit = limiter.check("publish")
+    if (!rateLimit.success) {
+      console.warn(`[Publisher] Rate limit hit for ${platform}, waiting ${rateLimit.resetIn}ms`)
+      // Could implement exponential backoff here
     }
 
     try {

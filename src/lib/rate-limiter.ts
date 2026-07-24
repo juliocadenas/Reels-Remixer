@@ -27,8 +27,11 @@ export interface RateLimitResult {
 export class RateLimiter {
   private store = new Map<string, RateLimitEntry>()
   private cleanupInterval: ReturnType<typeof setInterval> | null = null
+  readonly config: RateLimitConfig
 
-  constructor(public readonly config: RateLimitConfig) {}
+  constructor(config: RateLimitConfig) {
+    this.config = config
+  }
 
   /**
    * Verifica si una key (IP, userId, etc.) puede hacer un request.
