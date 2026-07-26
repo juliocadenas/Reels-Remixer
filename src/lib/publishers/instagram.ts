@@ -40,8 +40,8 @@ export async function publishToInstagram(params: PublishParams): Promise<Publish
 
   try {
     // Security: prevent directory traversal
-    const absoluteLocal = path.resolve(process.cwd(), "public", videoPath)
-    if (!absoluteLocal.startsWith(path.resolve(process.cwd(), "public"))) {
+    const absoluteLocal = path.resolve(process.cwd(), "storage", videoPath)
+    if (!absoluteLocal.startsWith(path.resolve(process.cwd(), "storage"))) {
       return {
         platform: "instagram",
         status: "error",

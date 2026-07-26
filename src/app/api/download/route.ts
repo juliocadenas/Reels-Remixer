@@ -3,14 +3,16 @@ import { downloadFromUrl } from "@/lib/downloader"
 import { rateLimiters, getClientIp } from "@/lib/rate-limiter"
 import { prisma } from "@/lib/db"
 import { getSession } from "@/lib/auth"
+import { downloadSchema } from "@/lib/schemas"
 
 export async function POST(request: NextRequest) {
   try {
-    const { url } = await request.json()
-
-    if (!url || typeof url !== "string") {
-      return NextResponse.json({ error: "URL is required" }, { status: 400 })
+    const body = await request.json()
+    const parsed = downloadSchema.safeParse(body)
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 })
     }
+    const { url } = parsed.data
 
     // Rate limit: 10 downloads per minute per IP
     const limiter = rateLimiters.download

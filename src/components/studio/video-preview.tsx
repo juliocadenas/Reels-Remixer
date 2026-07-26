@@ -16,9 +16,9 @@ interface VideoPreviewProps {
  */
 export function VideoPreview({ videoFile, resultOutputFile }: VideoPreviewProps) {
   const src = resultOutputFile
-    ? `/${resultOutputFile}`
+    ? `/api/media/${resultOutputFile}`
     : videoFile
-      ? `/${videoFile}`
+      ? `/api/media/${videoFile}`
       : null
 
   if (!src) return null

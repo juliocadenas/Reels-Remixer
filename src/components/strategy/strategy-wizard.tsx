@@ -48,7 +48,7 @@ export function StrategyWizard() {
   const [platform, setPlatform] = useState("instagram")
   const [analyzing, setAnalyzing] = useState(false)
   const [generating, setGenerating] = useState(false)
-  const [analysis, setAnalysis] = useState<Record<string, any> | null>(null)
+  const [analysis, setAnalysis] = useState<Record<string, unknown> | null>(null)
   const [blueprint, setBlueprint] = useState<Blueprint | null>(null)
   const [error, setError] = useState<string | null>(null)
 

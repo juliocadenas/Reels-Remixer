@@ -3,6 +3,8 @@ import { publishVideo } from "@/lib/publisher"
 import { prisma } from "@/lib/db"
 import { getSession } from "@/lib/auth"
 import type { PlatformCredentials } from "@/lib/publishers"
+import { publishSchema } from "@/lib/schemas"
+import { decryptJSON } from "@/lib/crypto"
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,14 +14,11 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { remixId, videoPath, copy, platforms } = body
-
-    if (!videoPath || !copy || !platforms?.length) {
-      return NextResponse.json(
-        { error: "videoPath, copy, and platforms are required" },
-        { status: 400 }
-      )
+    const parsed = publishSchema.safeParse(body)
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 })
     }
+    const { remixId, videoPath, copy, platforms } = parsed.data
 
     // Obtener credenciales de plataforma guardadas del usuario
     let credentials: PlatformCredentials = {}
@@ -29,7 +28,7 @@ export async function POST(request: NextRequest) {
         select: { platformTokens: true },
       })
       if (user?.platformTokens) {
-        credentials = JSON.parse(user.platformTokens) as PlatformCredentials
+        credentials = decryptJSON<PlatformCredentials>(user.platformTokens)
       }
     } catch {
       // Si falla, continuamos sin credenciales de DB (usarán env vars)

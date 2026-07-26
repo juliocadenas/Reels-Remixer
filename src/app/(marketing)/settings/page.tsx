@@ -35,6 +35,19 @@ export default function SettingsPage() {
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
 
+  async function fetchPlatforms() {
+    setLoading(true)
+    try {
+      const res = await fetch("/api/auth/platform")
+      const data = await res.json()
+      setPlatforms(data.platforms || [])
+    } catch {
+      setError("Error al cargar plataformas")
+    } finally {
+      setLoading(false)
+    }
+  }
+
   useEffect(() => {
     if (!session) return
     fetchPlatforms()
@@ -57,19 +70,6 @@ export default function SettingsPage() {
       window.history.replaceState({}, "", "/settings")
     }
   }, [])
-
-  async function fetchPlatforms() {
-    setLoading(true)
-    try {
-      const res = await fetch("/api/auth/platform")
-      const data = await res.json()
-      setPlatforms(data.platforms || [])
-    } catch {
-      setError("Error al cargar plataformas")
-    } finally {
-      setLoading(false)
-    }
-  }
 
   async function handleDisconnect(platform: string) {
     await fetch("/api/auth/platform", {

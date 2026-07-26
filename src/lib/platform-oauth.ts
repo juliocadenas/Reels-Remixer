@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db"
 import { cookies } from "next/headers"
+import { encryptJSON, decryptJSON } from "@/lib/crypto"
 
 export interface PlatformConfig {
   name: string
@@ -87,28 +88,28 @@ export async function verifyState(state: string): Promise<boolean> {
 
 export async function savePlatformTokens(userId: string, platform: string, tokens: Record<string, string>) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { platformTokens: true } })
-  const current = user?.platformTokens ? JSON.parse(user.platformTokens) : {}
+  const current = user?.platformTokens ? decryptJSON<Record<string, string>>(user.platformTokens) : {}
   current[`${platform}AccessToken`] = tokens.access_token
   if (tokens.refresh_token) current[`${platform}RefreshToken`] = tokens.refresh_token
   if (tokens.instagramUserId) current.instagramUserId = tokens.instagramUserId
   if (tokens.linkedinUserId) current.linkedinUserId = tokens.linkedinUserId
   if (tokens.youtubeClientId) current.youtubeClientId = tokens.youtubeClientId
   if (tokens.youtubeClientSecret) current.youtubeClientSecret = tokens.youtubeClientSecret
-  await prisma.user.update({ where: { id: userId }, data: { platformTokens: JSON.stringify(current) } })
+  await prisma.user.update({ where: { id: userId }, data: { platformTokens: encryptJSON(current) } })
 }
 
 export async function removePlatformTokens(userId: string, platform: string) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { platformTokens: true } })
   if (!user?.platformTokens) return
-  const current = JSON.parse(user.platformTokens)
+  const current = decryptJSON<Record<string, string>>(user.platformTokens)
   const keys = Object.keys(current).filter((k) => k.startsWith(platform))
   for (const key of keys) delete current[key]
-  await prisma.user.update({ where: { id: userId }, data: { platformTokens: JSON.stringify(current) } })
+  await prisma.user.update({ where: { id: userId }, data: { platformTokens: encryptJSON(current) } })
 }
 
 export async function getConnectedPlatforms(userId: string): Promise<{ platform: string; name: string; connected: boolean }[]> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { platformTokens: true } })
-  const tokens = user?.platformTokens ? JSON.parse(user.platformTokens) : {}
+  const tokens = user?.platformTokens ? decryptJSON<Record<string, string>>(user.platformTokens) : {}
   const siteUrl = getBaseUrl()
   return Object.entries(PLATFORMS).map(([key, config]) => ({
     platform: key,

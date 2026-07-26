@@ -1,12 +1,12 @@
-import { execSync } from "child_process"
+import { execFileSync } from "child_process"
 import { randomUUID } from "crypto"
 import { mkdir, copyFile, writeFile, unlink } from "fs/promises"
 import { existsSync } from "fs"
 import path from "path"
 import type { RemixResult } from "./types"
 
-const UPLOADS_DIR = path.join(process.cwd(), "public", "uploads")
-const OUTPUT_DIR = path.join(process.cwd(), "public", "remixed")
+const UPLOADS_DIR = path.join(process.cwd(), "storage", "uploads")
+const OUTPUT_DIR = path.join(process.cwd(), "storage", "remixed")
 
 export interface RemixOptions {
   inputFile: string
@@ -24,14 +24,13 @@ export interface RemixOptions {
   trimEnd?: number
 }
 
-function exec(cmd: string) {
-  return execSync(cmd, { timeout: 300000 }).toString()
-}
-
 function getInfo(input: string) {
-  const json = exec(
-    `ffprobe -v error -show_entries format=duration:stream=width,height,codec_type -of json "${input}"`
-  )
+  const json = execFileSync("ffprobe", [
+    "-v", "error",
+    "-show_entries", "format=duration:stream=width,height,codec_type",
+    "-of", "json",
+    input,
+  ], { encoding: "utf-8", timeout: 30000 }).toString()
   const data = JSON.parse(json)
   const vs = data.streams?.find((s: { codec_type?: string }) => s.codec_type === "video") || {}
   return {
@@ -66,7 +65,6 @@ export async function remixVideo(absInput: string, options: RemixOptions): Promi
   const W = info.width || 1080
   const H = info.height || 1920
 
-  // Resolve asset paths
   const wm = options.watermarkFile ? path.join(UPLOADS_DIR, path.basename(options.watermarkFile)) : null
   const pip = options.reactionFile ? path.join(UPLOADS_DIR, path.basename(options.reactionFile)) : null
   const music = options.musicFile ? path.join(UPLOADS_DIR, path.basename(options.musicFile)) : null
@@ -75,28 +73,25 @@ export async function remixVideo(absInput: string, options: RemixOptions): Promi
   const needAspect = options.aspectRatio && options.aspectRatio !== "original"
   const needTrim = (options.trimStart ?? 0) > 0 || (options.trimEnd ?? 0) > 0
 
-  // --- Build filter graph ---
-  let inputs = `-i "${absInput}"`
+  const inputArgs: string[] = []
   const vfParts: string[] = []
   const afParts: string[] = []
   let lastV = "0:v"
   let nextIdx = 1
 
-  // 1. Trim (smart seek + duration)
+  if (needTrim && (options.trimStart ?? 0) > 0) {
+    inputArgs.push("-ss", String(options.trimStart))
+  }
+  inputArgs.push("-i", absInput)
+
   if (needTrim) {
-    const ss = options.trimStart ?? 0
     const dur = options.trimEnd ?? 0
-    if (ss > 0) {
-      // Seek before input for efficiency
-      inputs = `-ss ${ss} -i "${absInput}"`
-    }
     if (dur > 0) {
       vfParts.push(`[0:v]trim=duration=${dur},setpts=PTS-STARTPTS[vT]`)
       lastV = "vT"
     }
   }
 
-  // 2. Aspect ratio (crop + scale)
   if (needAspect) {
     const t = options.aspectRatio!
     const targets: Record<string, { w: number; h: number }> = {
@@ -119,9 +114,8 @@ export async function remixVideo(absInput: string, options: RemixOptions): Promi
     lastV = "vA"
   }
 
-  // 3. Watermark
   if (wm && existsSync(wm)) {
-    inputs += ` -i "${wm}"`
+    inputArgs.push("-i", wm)
     const m = 16
     const ow = 160
     let p = ""
@@ -136,9 +130,8 @@ export async function remixVideo(absInput: string, options: RemixOptions): Promi
     nextIdx++
   }
 
-  // 4. PIP reaction
   if (pip && existsSync(pip)) {
-    inputs += ` -i "${pip}"`
+    inputArgs.push("-i", pip)
     const ps = Math.round(W * (options.pipSize ?? 0.25))
     const ph = Math.round(ps * 1.78)
     const m = 16
@@ -155,7 +148,6 @@ export async function remixVideo(absInput: string, options: RemixOptions): Promi
     lastV = "vP"
   }
 
-  // 5. Captions (SRT)
   const srtFile = path.join(OUTPUT_DIR, `${outId}.srt`)
   if (needCaption) {
     await writeFile(srtFile, options.captions!, "utf-8")
@@ -164,7 +156,6 @@ export async function remixVideo(absInput: string, options: RemixOptions): Promi
     lastV = "vC"
   }
 
-  // 6. Audio: mix original with music
   let audioMap = "0:a?"
   if (music && existsSync(music)) {
     const musicEsc = music.replace(/\\/g, "/").replace(/:/g, "\\:")
@@ -174,27 +165,31 @@ export async function remixVideo(absInput: string, options: RemixOptions): Promi
     audioMap = "[aout]"
   }
 
-  // Build full filter graph
   let filterComplex = ""
   if (vfParts.length > 0 || afParts.length > 0) {
     filterComplex = [...vfParts, ...afParts].join(";")
   }
 
-  // --- Execute ---
   if (!filterComplex) {
     await copyFile(absInput, outPath)
     return { outputFile: `remixed/${outName}`, duration: info.duration }
   }
 
-  let cmd = `ffmpeg ${inputs} -filter_complex "${filterComplex}"`
-  cmd += ` -map "[${lastV}]"`
-  cmd += ` -map ${audioMap}`
-  cmd += ` -c:v libx264 -preset medium -crf 23`
-  cmd += ` -c:a aac -b:a 128k`
-  cmd += ` -movflags +faststart`
-  cmd += ` "${outPath}"`
+  const ffmpegArgs = [
+    ...inputArgs,
+    "-filter_complex", filterComplex,
+    "-map", `[${lastV}]`,
+    "-map", audioMap,
+    "-c:v", "libx264",
+    "-preset", "medium",
+    "-crf", "23",
+    "-c:a", "aac",
+    "-b:a", "128k",
+    "-movflags", "+faststart",
+    outPath,
+  ]
 
-  exec(cmd)
+  execFileSync("ffmpeg", ffmpegArgs, { timeout: 300000 })
 
   if (needCaption) await unlink(srtFile).catch(() => {})
 

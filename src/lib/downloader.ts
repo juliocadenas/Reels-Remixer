@@ -2,7 +2,6 @@ import { execFileSync } from "child_process"
 import { readdirSync } from "fs"
 import { detectPlatform, extractVideoId, type Platform } from "./platforms"
 import type { DownloadResult } from "./types"
-import { rateLimiters, type RateLimitResult } from "./rate-limiter"
 
 let ytdlMod: typeof import("@distube/ytdl-core") | null = null
 
@@ -63,7 +62,7 @@ function downloadWithYtdlp(url: string, platform: string, videoId: string): Down
   const safeUrl = validateUrl(url)
   const info = getYtdlpJson(safeUrl)
   const filename = `${platform}-${videoId}-${Date.now()}.%(ext)s`
-  const output = `public/uploads/${filename}`
+  const output = `storage/uploads/${filename}`
 
   execFileSync("yt-dlp", [
     "-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
@@ -75,7 +74,7 @@ function downloadWithYtdlp(url: string, platform: string, videoId: string): Down
     maxBuffer: 50 * 1024 * 1024,
   })
 
-  const files = readdirSync("public/uploads")
+  const files = readdirSync("storage/uploads")
   const downloaded = files.find((f) => f.startsWith(`${platform}-${videoId}-`))
 
   return {
@@ -106,11 +105,14 @@ async function downloadYouTube(videoId: string): Promise<DownloadResult> {
 
   const { pipeline } = await import("stream/promises")
   const { createWriteStream } = await import("fs")
+  const { mkdir } = await import("fs/promises")
+
+  await mkdir("storage/uploads", { recursive: true })
 
   const response = await fetch(format.url)
   if (!response.ok || !response.body) throw new Error("Failed to download video")
 
-  const writer = createWriteStream(`public/${filePath}`)
+  const writer = createWriteStream(`storage/${filePath}`)
   await pipeline(response.body as unknown as NodeJS.ReadableStream, writer)
 
   const bestThumb = info.videoDetails.thumbnails.sort((a, b) => b.width - a.width)[0]
@@ -148,14 +150,6 @@ const downloaders: Record<Platform, (id: string, url: string) => Promise<Downloa
 }
 
 export async function downloadFromUrl(url: string): Promise<DownloadResult> {
-  // Rate limit the heavy download operations
-  const limiter = rateLimiters.download
-  
-  const result = await limiter.check("127.0.0.1")
-  if (!result.success) {
-    throw new Error(`Rate limited: ${result.resetIn}s remaining until next request`)
-  }
-
   const platform = detectPlatform(url)
   const videoId = extractVideoId(url, platform)
 

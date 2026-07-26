@@ -3,7 +3,7 @@ import { writeFile, mkdir } from "fs/promises"
 import { existsSync } from "fs"
 import path from "path"
 
-const UPLOADS_DIR = path.join(process.cwd(), "public", "uploads")
+const UPLOADS_DIR = path.join(process.cwd(), "storage", "uploads")
 
 export async function POST(request: NextRequest) {
   try {
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       fileName,
-      url: `/uploads/${fileName}`,
+      url: `/api/media/uploads/${fileName}`,
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : "Upload failed"

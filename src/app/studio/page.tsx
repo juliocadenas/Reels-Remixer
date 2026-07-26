@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ArrowLeft, Loader2, Moon, Sparkles, Sun, Wand2 } from "lucide-react"
 import { useSearchParams } from "next/navigation"
-import { Suspense, useState } from "react"
+import { Suspense, useState, useRef } from "react"
 import Link from "next/link"
 import { useTheme } from "@/components/theme-provider"
 
@@ -32,6 +32,8 @@ function StudioContent() {
   const [remixing, setRemixing] = useState(false)
   const [result, setResult] = useState<RemixResult | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [progress, setProgress] = useState(0)
+  const eventSourceRef = useRef<EventSource | null>(null)
 
   // --- Assets ---
   const [logoFile, setLogoFile] = useState<string | null>(null)
@@ -113,6 +115,13 @@ function StudioContent() {
     setRemixing(true)
     setError(null)
     setResult(null)
+    setProgress(0)
+
+    // Cerrar conexión SSE previa si existe
+    if (eventSourceRef.current) {
+      eventSourceRef.current.close()
+      eventSourceRef.current = null
+    }
 
     try {
       const res = await fetch("/api/remix", {
@@ -137,10 +146,41 @@ function StudioContent() {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
-      setResult(data)
+
+      // Conectar al stream de progreso del job
+      const es = new EventSource(`/api/jobs/${data.jobId}/stream`)
+      eventSourceRef.current = es
+
+      es.onmessage = (e) => {
+        try {
+          const job = JSON.parse(e.data)
+          setProgress(job.progress ?? 0)
+
+          if (job.status === "done") {
+            setResult(job.result)
+            setRemixing(false)
+            setProgress(100)
+            es.close()
+            eventSourceRef.current = null
+          } else if (job.status === "failed") {
+            setError(job.error || "Remix failed")
+            setRemixing(false)
+            es.close()
+            eventSourceRef.current = null
+          }
+        } catch {
+          // ignore parse errors
+        }
+      }
+
+      es.onerror = () => {
+        setError("Conexión perdida con el servidor")
+        setRemixing(false)
+        es.close()
+        eventSourceRef.current = null
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Remix failed")
-    } finally {
       setRemixing(false)
     }
   }
@@ -256,11 +296,20 @@ function StudioContent() {
               ) : (
                 <Wand2 className="h-4 w-4" />
               )}
-              {remixing ? "Remixeando..." : "Remixear"}
+              {remixing ? `Remixeando ${progress}%` : "Remixear"}
             </Button>
           </div>
         </div>
       </header>
+
+      {remixing && (
+        <div className="h-1 w-full bg-border/40">
+          <div
+            className="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-300"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+      )}
 
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <div className="grid gap-8 lg:grid-cols-3">

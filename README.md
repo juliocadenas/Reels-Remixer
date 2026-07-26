@@ -1,36 +1,74 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Reels-Remixer
 
-## Getting Started
+Plataforma de agencia de contenido para redes sociales. Descarga videos de YouTube/TikTok/Instagram, remixalos con FFmpeg (watermark, reacción PIP, subtítulos, música, aspect ratio), genera copy con IA, y publica en múltiples plataformas.
 
-First, run the development server:
+## Requisitos
+
+- Node.js 20+
+- FFmpeg en PATH
+- yt-dlp en PATH
+
+## Setup
 
 ```bash
+npm install
+cp .env.example .env
+npx prisma migrate dev
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Scripts
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Comando | Descripción |
+|---------|-------------|
+| `npm run dev` | Servidor de desarrollo |
+| `npm run build` | Build de producción |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript sin emitir |
+| `npm run test` | Vitest |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Arquitectura
 
-## Learn More
+```
+src/
+├── app/
+│   ├── api/          # Rutas API (download, remix, publish, ai, cron, media...)
+│   ├── studio/       # Editor de video (remix UI)
+│   ├── history/      # Historial de remixes
+│   └── login/        # Autenticación
+├── components/       # UI (studio panels, planner, strategy)
+├── lib/
+│   ├── ai/           # Gateway multi-provider (OpenRouter, OpenAI, Anthropic, Gemini, Ollama, vLLM, ComfyUI)
+│   ├── publishers/   # Publicación por plataforma (YouTube, Instagram, TikTok, LinkedIn)
+│   ├── remixer.ts    # Remix síncrono (FFmpeg)
+│   ├── remixer-async.ts  # Remix asíncrono con progreso
+│   ├── job-queue.ts  # Cola de jobs (DB-backed)
+│   ├── downloader.ts # Descarga de videos (yt-dlp / ytdl-core)
+│   ├── cleanup.ts    # Limpieza programada de archivos
+│   └── schemas.ts    # Validación Zod compartida
+└── middleware.ts     # Rate limiting por IP
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Variables de entorno
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Ver `.env.example` para la lista completa. Categorías:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **DB**: `DATABASE_URL` (SQLite)
+- **Auth**: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`
+- **AI**: `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_BASE_URL`, `VLLM_BASE_URL`, `COMFYUI_BASE_URL`
+- **OAuth plataformas**: `INSTAGRAM_*`, `TIKTOK_*`, `YOUTUBE_*`, `LINKEDIN_*`
+- **Storage**: `FILE_TTL_DAYS` (días antes de borrar archivos, default 7)
+- **Cron**: `CRON_SECRET`
 
-## Deploy on Vercel
+## Endpoints de cron
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Ruta | Descripción |
+|------|-------------|
+| `GET /api/cron/publish` | Publica content slots programados |
+| `GET /api/cron/cleanup` | Borra archivos expirados y jobs antiguos |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Protegidos con `Authorization: Bearer <CRON_SECRET>`.
+
+## Stack
+
+Next.js 16 · React 19 · Tailwind 4 · Prisma 7 (SQLite) · better-auth · TanStack Query · Radix UI · Zod · Vitest

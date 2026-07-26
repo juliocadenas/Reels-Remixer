@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
-import { remixVideo } from "@/lib/remixer"
-import { prisma } from "@/lib/db"
+import path from "path"
 import { getSession } from "@/lib/auth"
+import { enqueueJob } from "@/lib/job-queue"
+import { remixSchema } from "@/lib/schemas"
 
 export async function POST(request: NextRequest) {
   try {
@@ -11,6 +12,11 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
+    const parsed = remixSchema.safeParse(body)
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 })
+    }
+
     const {
       remixId,
       inputFile, watermarkFile, reactionFile,
@@ -18,39 +24,33 @@ export async function POST(request: NextRequest) {
       musicFile, musicVolume,
       captions, captionStyle,
       aspectRatio, trimStart, trimEnd,
-    } = body
+    } = parsed.data
 
-    if (!inputFile) {
-      return NextResponse.json({ error: "inputFile is required" }, { status: 400 })
-    }
+    const absInput = path.isAbsolute(inputFile)
+      ? inputFile
+      : path.resolve(process.cwd(), "storage", inputFile)
 
-    const result = await remixVideo(inputFile, {
-      inputFile,
-      watermarkFile,
-      reactionFile,
-      watermarkPosition,
-      pipPosition,
-      pipSize,
-      musicFile,
-      musicVolume,
-      captions,
-      captionStyle,
-      aspectRatio,
-      trimStart,
-      trimEnd,
+    const jobId = await enqueueJob("remix", session.user.id, {
+      absInput,
+      remixId,
+      options: {
+        inputFile,
+        watermarkFile,
+        reactionFile,
+        watermarkPosition,
+        pipPosition,
+        pipSize,
+        musicFile,
+        musicVolume,
+        captions,
+        captionStyle,
+        aspectRatio,
+        trimStart,
+        trimEnd,
+      },
     })
 
-    if (remixId) {
-      await prisma.remix.update({
-        where: { id: remixId },
-        data: {
-          remixedVideo: result.outputFile ?? null,
-          status: "remixed",
-        },
-      })
-    }
-
-    return NextResponse.json({ success: true, ...result })
+    return NextResponse.json({ success: true, jobId })
   } catch (error) {
     const message = error instanceof Error ? error.message : "Remix failed"
     return NextResponse.json({ error: message }, { status: 500 })

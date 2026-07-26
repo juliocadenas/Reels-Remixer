@@ -72,10 +72,10 @@ export async function publishToYouTube(params: PublishParams): Promise<PublishRe
     }
 
     // --- Step 1: Initiate Resumable Upload ---
-    const absolutePath = path.resolve(process.cwd(), "public", videoPath)
+    const absolutePath = path.resolve(process.cwd(), "storage", videoPath)
 
     // Security: prevent directory traversal
-    if (!absolutePath.startsWith(path.resolve(process.cwd(), "public"))) {
+    if (!absolutePath.startsWith(path.resolve(process.cwd(), "storage"))) {
       return {
         platform: "youtube",
         status: "error",
