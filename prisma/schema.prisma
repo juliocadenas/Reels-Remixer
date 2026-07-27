@@ -252,6 +252,9 @@ model Job {
   result    String?
   error     String?
   progress  Int      @default(0)
+  retryCount Int     @default(0) @map("retry_count")
+  completedAt DateTime? @map("completed_at")
+  failedAt    DateTime? @map("failed_at")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

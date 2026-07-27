@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server"
 import { getSession } from "@/lib/auth"
-import { getJob } from "@/lib/job-queue"
+import { getJob, processJob } from "@/lib/job-queue"
 
 export async function GET(
   request: NextRequest,
@@ -25,33 +25,51 @@ export async function GET(
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`))
       }
 
+      if (job.status === "pending") {
+        try {
+          await processJob(id, (progress) => {
+            send({ status: "processing", progress })
+          })
+          const done = await getJob(id)
+          send({
+            status: "done",
+            progress: 100,
+            result: done?.result ? JSON.parse(done.result) : null,
+          })
+        } catch (err) {
+          const failed = await getJob(id)
+          send({
+            status: "failed",
+            error: failed?.error ?? (err instanceof Error ? err.message : "Unknown error"),
+          })
+        }
+        controller.close()
+        return
+      }
+
       let attempts = 0
       const maxAttempts = 600
 
-      const poll = async () => {
-        while (attempts < maxAttempts) {
-          attempts++
-          const current = await getJob(id)
-          if (!current) {
-            send({ status: "failed", error: "Job not found" })
-            break
-          }
-
-          send({
-            status: current.status,
-            progress: current.progress,
-            result: current.result ? JSON.parse(current.result) : null,
-            error: current.error,
-          })
-
-          if (current.status === "done" || current.status === "failed") break
-
-          await new Promise((r) => setTimeout(r, 1000))
+      while (attempts < maxAttempts) {
+        attempts++
+        const current = await getJob(id)
+        if (!current) {
+          send({ status: "failed", error: "Job not found" })
+          break
         }
-        controller.close()
-      }
 
-      poll()
+        send({
+          status: current.status,
+          progress: current.progress,
+          result: current.result ? JSON.parse(current.result) : null,
+          error: current.error,
+        })
+
+        if (current.status === "done" || current.status === "failed") break
+
+        await new Promise((r) => setTimeout(r, 1000))
+      }
+      controller.close()
     },
   })
 

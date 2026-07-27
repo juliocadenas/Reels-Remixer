@@ -26,6 +26,17 @@ interface Pillar {
   evidence?: string
 }
 
+interface Analysis {
+  tone?: string
+  estimatedCadence?: string
+  pillars?: Pillar[]
+  hooks?: string[]
+  contentMix?: Record<string, number>
+  gaps?: string[]
+  handles?: { handle?: string }
+  handle?: string
+}
+
 interface Blueprint {
   pillars: Pillar[]
   estimatedCadence?: string
@@ -48,7 +59,7 @@ export function StrategyWizard() {
   const [platform, setPlatform] = useState("instagram")
   const [analyzing, setAnalyzing] = useState(false)
   const [generating, setGenerating] = useState(false)
-  const [analysis, setAnalysis] = useState<Record<string, unknown> | null>(null)
+  const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [blueprint, setBlueprint] = useState<Blueprint | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -223,7 +234,7 @@ export function StrategyWizard() {
             </div>
 
             {/* Pillars */}
-            {analysis.pillars?.length > 0 && (
+            {analysis.pillars && analysis.pillars.length > 0 && (
               <div>
                 <p className="mb-2 text-sm font-medium">Pilares de contenido</p>
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -238,7 +249,7 @@ export function StrategyWizard() {
             )}
 
             {/* Hooks */}
-            {analysis.hooks?.length > 0 && (
+            {analysis.hooks && analysis.hooks.length > 0 && (
               <div>
                 <p className="mb-2 text-sm font-medium">Hooks detectados</p>
                 <div className="flex flex-wrap gap-2">
@@ -267,7 +278,7 @@ export function StrategyWizard() {
             )}
 
             {/* Gaps */}
-            {analysis.gaps?.length > 0 && (
+            {analysis.gaps && analysis.gaps.length > 0 && (
               <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
                 <p className="mb-1 text-sm font-medium text-amber-600">Oportunidades detectadas</p>
                 <ul className="list-disc pl-4 text-xs text-muted-foreground">
@@ -319,7 +330,7 @@ export function StrategyWizard() {
           </Card>
 
           {/* Pillars */}
-          {blueprint.pillars?.length > 0 && (
+          {blueprint.pillars && blueprint.pillars.length > 0 && (
             <Card className="border-border/50 bg-card/50">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
@@ -432,7 +443,7 @@ export function StrategyWizard() {
           )}
 
           {/* Gaps */}
-          {blueprint.gaps?.length > 0 && (
+          {blueprint.gaps && blueprint.gaps.length > 0 && (
             <Card className="border-amber-500/20 bg-card/50">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-sm text-amber-600">

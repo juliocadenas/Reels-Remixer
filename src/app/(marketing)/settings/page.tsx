@@ -50,12 +50,14 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (!session) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchPlatforms()
   }, [session])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     if (params.get("success") === "connected") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSuccess(`Cuenta de ${params.get("platform")} conectada exitosamente`)
       fetchPlatforms()
       window.history.replaceState({}, "", "/settings")
