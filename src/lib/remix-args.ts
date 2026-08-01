@@ -1,4 +1,20 @@
-import type { RemixOptions } from "./remixer"
+import path from "path"
+
+export interface RemixOptions {
+  inputFile: string
+  watermarkFile?: string | null
+  reactionFile?: string | null
+  watermarkPosition?: "top-left" | "top-right" | "bottom-left" | "bottom-right"
+  pipPosition?: "top-left" | "top-right" | "bottom-left" | "bottom-right"
+  pipSize?: number
+  musicFile?: string | null
+  musicVolume?: number
+  captions?: string | null
+  captionStyle?: "white" | "yellow" | "neon"
+  aspectRatio?: "original" | "9:16" | "16:9" | "1:1" | "4:5"
+  trimStart?: number
+  trimEnd?: number
+}
 
 export interface VideoInfo {
   duration: number
@@ -151,3 +167,162 @@ export function buildEncodingArgs(): string[] {
     "-movflags", "+faststart",
   ]
 }
+
+/** Contexto de filesystem necesario para construir el plan de remix. */
+export interface RemixFSContext {
+  uploadsDir: string
+  outputDir: string
+  /** True si el archivo existe en storage. Puede delegar a fs.existsSync. */
+  existsSync: (absPath: string) => boolean
+  /** Escribe el .srt en disco y devuelve su path absoluto. */
+  writeSrt: (absPath: string, content: string) => Promise<void>
+  /** Borra el .srt de disco. */
+  unlinkSrt: (absPath: string) => Promise<void>
+}
+
+export interface RemixPlan {
+  /** Flags de cada input (-ss, -i). */
+  inputArgs: string[]
+  /** Filtro complex (vf + af unidos por ;). */
+  filterComplex: string
+  /** Stream label al que mappear el video. */
+  lastV: string
+  /** Stream label al que mappear el audio (0:a? o [aout]). */
+  audioMap: string
+  /** Path absoluto del archivo de salida. */
+  outPath: string
+  /** Nombre relativo a servir (para DB). */
+  outputFile: string
+  /** Path absoluto del SRT (o null si no hay captions). */
+  srtFile: string | null
+  /** Si true, no hay filtros → copiar sin procesar. */
+  noOp: boolean
+}
+
+/**
+ * Construye el plan de remix completo (filter graph + args) SIN tocar ffmpeg.
+ * Puro en cuanto a existsSync — el filesystem se pasa como contexto para testeos.
+ */
+export function buildRemixPlan(
+  options: RemixOptions,
+  info: VideoInfo,
+  fsContext: RemixFSContext,
+  outId: string,
+): { plan: RemixPlan; totalDuration: number } {
+  const W = info.width || 1080
+  const H = info.height || 1920
+
+  const wmName = options.watermarkFile ? path.join(fsContext.uploadsDir, path.basename(options.watermarkFile)) : null
+  const pipName = options.reactionFile ? path.join(fsContext.uploadsDir, path.basename(options.reactionFile)) : null
+  const musicName = options.musicFile ? path.join(fsContext.uploadsDir, path.basename(options.musicFile)) : null
+  const wm = wmName && fsContext.existsSync(wmName) ? wmName : null
+  const pip = pipName && fsContext.existsSync(pipName) ? pipName : null
+  const music = musicName && fsContext.existsSync(musicName) ? musicName : null
+
+  const needCaption = !!options.captions?.trim()
+  const needAspect = options.aspectRatio && options.aspectRatio !== "original"
+  const needTrim = (options.trimStart ?? 0) > 0 || (options.trimEnd ?? 0) > 0
+
+  const inputArgs: string[] = []
+  const vfParts: string[] = []
+  const afParts: string[] = []
+  let lastV = "0:v"
+  let nextIdx = 1
+
+  // trim: -ss antes del -i (seek rápido)
+  if (needTrim && (options.trimStart ?? 0) > 0) {
+    inputArgs.push("-ss", String(options.trimStart))
+  }
+  inputArgs.push("-i", options.inputFile)
+
+  if (needTrim) {
+    const dur = options.trimEnd ?? 0
+    if (dur > 0) {
+      vfParts.push(`[0:v]trim=duration=${dur},setpts=PTS-STARTPTS[vT]`)
+      lastV = "vT"
+    }
+  }
+
+  if (needAspect) {
+    const asp = getAspectTarget(options.aspectRatio!)
+    if (asp) {
+      const f = buildAspectFilter(W, H, asp)
+      vfParts.push(f)
+      lastV = "vA"
+    }
+  }
+
+  if (wm) {
+    const { filter, label } = buildWatermarkOverlay(W, H, options.watermarkPosition ?? "bottom-right", nextIdx, lastV)
+    inputArgs.push("-i", wm)
+    vfParts.push(filter)
+    lastV = label
+    nextIdx++
+  }
+
+  if (pip) {
+    const { filter, label } = buildPipFilter(
+      W, H, options.pipPosition ?? "bottom-left", options.pipSize ?? 25, nextIdx, lastV
+    )
+    inputArgs.push("-i", pip)
+    vfParts.push(filter)
+    lastV = label
+    nextIdx++
+  }
+
+  let srtFile: string | null = null
+  if (needCaption) {
+    srtFile = path.join(fsContext.outputDir, `${outId}.srt`)
+    // NOTE: escritura de SRT es IO — la hace el caller, aquí solo calculamos el path.
+    const escSrt = escapeFFmpegPath(srtFile)
+    const { filter, label } = buildCaptionsFilter(escSrt, options.captionStyle || "white", lastV)
+    vfParts.push(filter)
+    lastV = label
+  }
+
+  let audioMap = "0:a?"
+  if (music) {
+    const { filters, audioMap: am } = buildMusicAudio(escapeFFmpegPath(music), options.musicVolume ?? 30)
+    afParts.push(...filters)
+    audioMap = am
+  }
+
+  const filterComplex = [...vfParts, ...afParts].join(";")
+
+  const outName = `remixed-${outId}.mp4`
+  const outPath = path.join(fsContext.outputDir, outName)
+
+  const totalDuration = needTrim && (options.trimEnd ?? 0) > 0
+    ? (options.trimEnd ?? 0)
+    : info.duration - (options.trimStart ?? 0)
+
+  return {
+    plan: {
+      inputArgs,
+      filterComplex,
+      lastV,
+      audioMap,
+      outPath,
+      outputFile: `remixed/${outName}`,
+      srtFile,
+      noOp: !filterComplex,
+    },
+    totalDuration,
+  }
+}
+
+/**
+ * Construye el array completo de argumentos de ffmpeg a partir del plan.
+ * Usado por remixer.ts (sync) y remixer-async.ts (async).
+ */
+export function buildFFmpegArgs(plan: RemixPlan): string[] {
+  return [
+    ...plan.inputArgs,
+    "-filter_complex", plan.filterComplex,
+    "-map", `[${plan.lastV}]`,
+    "-map", plan.audioMap,
+    ...buildEncodingArgs(),
+    plan.outPath,
+  ]
+}
+

@@ -2,6 +2,42 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
 import { getSession } from "@/lib/auth"
 
+export async function GET(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const session = await getSession()
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    const { id } = await params
+    const competitor = await prisma.competitor.findUnique({
+      where: { id },
+      include: { client: { select: { ownerId: true, name: true, slug: true } } },
+    })
+
+    if (!competitor || competitor.client.ownerId !== session.user.id) {
+      return NextResponse.json({ error: "Competitor not found" }, { status: 404 })
+    }
+
+    return NextResponse.json({
+      competitor: {
+        id: competitor.id,
+        handle: competitor.handle,
+        platform: competitor.platform,
+        lastSync: competitor.lastSync,
+        snapshot: competitor.snapshot ? JSON.parse(competitor.snapshot) : null,
+        clientId: competitor.clientId,
+      },
+    })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to fetch competitor"
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
+}
+
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },

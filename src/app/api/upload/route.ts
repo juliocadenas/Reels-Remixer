@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server"
 import { writeFile, mkdir } from "fs/promises"
 import { existsSync } from "fs"
 import path from "path"
-import { z } from "zod"
 import { randomUUID } from "crypto"
 
 const UPLOADS_DIR = path.join(process.cwd(), "storage", "uploads")

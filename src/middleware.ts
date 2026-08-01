@@ -2,15 +2,6 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import { rateLimiters, getClientIp } from "@/lib/rate-limiter"
 
-function matchPath(pathname: string, patterns: string[]): boolean {
-  return patterns.some((p) => {
-    if (p.endsWith("*")) {
-      return pathname.startsWith(p.slice(0, -1))
-    }
-    return pathname === p || pathname.startsWith(p + "/")
-  })
-}
-
 export function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname
 
@@ -28,7 +19,6 @@ export function middleware(request: NextRequest) {
   }
 
   const ip = getClientIp(request)
-  const key = `${ip}:${request.nextUrl.pathname}`
 
   // Seleccionar rate limiter según ruta
   let limiter = rateLimiters.default

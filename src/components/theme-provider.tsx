@@ -37,12 +37,13 @@ function applyTheme(theme: Theme) {
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>(getInitialTheme)
+  const isClient = typeof window !== "undefined"
+  const [theme, setThemeState] = useState<Theme>(isClient ? getInitialTheme : () => "light")
 
   useEffect(() => {
     applyTheme(theme)
-    localStorage.setItem("theme", theme)
-  }, [theme])
+    if (isClient) localStorage.setItem("theme", theme)
+  }, [theme, isClient])
 
   // Listen for system preference changes
   useEffect(() => {
