@@ -166,6 +166,7 @@ export async function processJob(
   })
 
   let lastError: Error | null = null
+  const startedAt = Date.now()
 
   for (let attempt = 0; attempt <= retryConfig.maxRetries; attempt++) {
     try {
@@ -233,6 +234,10 @@ export async function processJob(
           status: "done",
           progress: 100,
           result: JSON.stringify(result),
+          stats: JSON.stringify({
+            attempt: attempt + 1,
+            processingTimeMs: Date.now() - startedAt,
+          }),
           completedAt: new Date(),
         },
       })
@@ -266,6 +271,11 @@ export async function processJob(
         data: {
           status: "failed",
           error: lastError.message,
+          stats: JSON.stringify({
+            attempt: attempt + 1,
+            maxRetries: retryConfig.maxRetries,
+            processingTimeMs: Date.now() - startedAt,
+          }),
           failedAt: new Date(),
         },
       })
