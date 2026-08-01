@@ -43,6 +43,14 @@ export const copySchema = z.object({
 export const clientCreateSchema = z.object({
   name: z.string().min(1).max(100),
   niche: z.string().max(100).optional(),
+  brandKit: z.record(z.string(), z.unknown()).optional(),
+})
+
+export const clientUpdateSchema = z.object({
+  name: z.string().min(1).max(100).optional(),
+  niche: z.string().max(100).nullable().optional(),
+  brandKit: z.record(z.string(), z.unknown()).nullable().optional(),
+  status: z.enum(["active", "archived"]).optional(),
 })
 
 export const strategyCloneSchema = z.object({
@@ -56,8 +64,22 @@ export const plannerGenerateSchema = z.object({
   platforms: z.array(z.string()).optional(),
 })
 
+export const abTestGenerateSchema = z.object({
+  slotId: z.string().min(1),
+  topic: z.string().min(1).max(500),
+  platform: z.enum(["instagram", "tiktok", "youtube", "linkedin"]).default("instagram"),
+  niche: z.string().max(200).optional(),
+  model: z.string().optional(),
+})
+
+export const abTestWinnerSchema = z.object({
+  variantId: z.string().min(1),
+})
+
 export type DownloadInput = z.infer<typeof downloadSchema>
 export type RemixInput = z.infer<typeof remixSchema>
 export type PublishInput = z.infer<typeof publishSchema>
 export type CopyInput = z.infer<typeof copySchema>
 export type ClientCreateInput = z.infer<typeof clientCreateSchema>
+export type ClientUpdateInput = z.infer<typeof clientUpdateSchema>
+export type ABTestGenerateInput = z.infer<typeof abTestGenerateSchema>

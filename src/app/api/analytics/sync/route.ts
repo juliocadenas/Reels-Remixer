@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
 import { getSession } from "@/lib/auth"
-import { syncInstagramAnalytics, generateMockStats } from "@/lib/analytics/sync"
-import { decryptJSON, encryptJSON } from "@/lib/crypto"
+import { syncAccountStats } from "@/lib/analytics/sync"
+import { decryptJSON } from "@/lib/crypto"
+import type { PlatformCredentials } from "@/lib/publishers"
 
 export async function POST(request: NextRequest) {
   try {
@@ -24,14 +25,11 @@ export async function POST(request: NextRequest) {
 
     const results: Record<string, unknown> = {}
     for (const account of client.socialAccounts) {
-      let stats
-      const creds = account.credentials ? decryptJSON<Record<string, string>>(account.credentials) : {}
+      const creds = account.credentials
+        ? decryptJSON<PlatformCredentials>(account.credentials)
+        : {}
 
-      if (account.platform === "instagram" && creds.accessToken) {
-        stats = await syncInstagramAnalytics(creds.accessToken)
-      } else {
-        stats = generateMockStats()
-      }
+      const stats = await syncAccountStats(account.platform, creds)
 
       await prisma.socialAccount.update({
         where: { id: account.id },

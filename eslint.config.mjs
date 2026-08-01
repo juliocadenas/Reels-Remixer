@@ -17,6 +17,12 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generados por prisma y otras herramientas
+    "src/generated/**",
+    // Workspace de gstack
+    ".gstack/**",
+    // Artefactos locales
+    "storage/**",
   ]),
 ]);
 

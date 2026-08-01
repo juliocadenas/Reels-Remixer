@@ -5,6 +5,8 @@ export interface PlatformCredentials {
   youtubeRefreshToken?: string
   youtubeClientId?: string
   youtubeClientSecret?: string
+  youtubeApiKey?: string
+  youtubeChannelId?: string
 
   // Instagram
   instagramAccessToken?: string
@@ -12,10 +14,12 @@ export interface PlatformCredentials {
 
   // TikTok
   tiktokAccessToken?: string
+  tiktokOpenId?: string
 
   // LinkedIn
   linkedinAccessToken?: string
   linkedinUserId?: string
+  linkedinOrganizationId?: string
 }
 
 export interface PublishParams {

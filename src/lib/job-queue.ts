@@ -1,8 +1,19 @@
 import { prisma } from "./db"
-import { remixVideoAsync, type RemixProgress } from "./remixer-async"
+import { remixVideoAsync } from "./remixer-async"
+import { downloadFromUrl } from "./downloader"
+import { publishVideo } from "./publisher"
+import { decryptJSON } from "./crypto"
+import type { PlatformCredentials } from "./publishers"
 
 export type JobType = "remix" | "download" | "publish"
 export type JobStatus = "pending" | "processing" | "done" | "failed"
+
+/** Progreso genérico de cualquier job. "stage" es string libre por tipo de job. */
+export interface JobProgress {
+  percent: number
+  stage: string
+  message?: string
+}
 
 interface RetryConfig {
   maxRetries: number
@@ -42,9 +53,108 @@ export async function getJob(jobId: string) {
   return prisma.job.findUnique({ where: { id: jobId } })
 }
 
+/** Descarga asíncrona de video. */
+async function handleDownload(
+  jobId: string,
+  payload: { url: string; remixId?: string },
+  onProgress?: (p: JobProgress) => void,
+) {
+  onProgress?.({ percent: 5, stage: "downloading", message: "Iniciando descarga..." })
+
+  const result = await downloadFromUrl(payload.url)
+
+  await prisma.job.update({
+    where: { id: jobId },
+    data: { progress: 80 },
+  })
+
+  if (payload.remixId) {
+    await prisma.remix.update({
+      where: { id: payload.remixId },
+      data: {
+        originalVideo: result.filePath,
+        title: result.meta.title ?? null,
+        thumbnailUrl: result.meta.thumbnail ?? null,
+        status: "downloaded",
+      },
+    })
+  }
+
+  onProgress?.({ percent: 100, stage: "done", message: "Descarga completada" })
+  return { filePath: result.filePath, meta: result.meta }
+}
+
+/** Publicación asíncrona multi-plataforma. */
+async function handlePublish(
+  jobId: string,
+  userId: string,
+  payload: {
+    remixId?: string
+    clientId?: string
+    videoPath: string
+    copy: string
+    platforms: string[]
+  },
+  onProgress?: (p: JobProgress) => void,
+) {
+  // Cargar credenciales del usuario (mismo flujo que /api/publish)
+  let credentials: PlatformCredentials = {}
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { platformTokens: true },
+    })
+    if (user?.platformTokens) {
+      credentials = decryptJSON<PlatformCredentials>(user.platformTokens)
+    }
+  } catch {
+    console.warn("[Job publish] No se pudieron cargar credenciales del usuario")
+  }
+
+  const total = payload.platforms.length
+  const { results } = await publishVideo({
+    videoPath: payload.videoPath,
+    copy: payload.copy,
+    platforms: payload.platforms,
+    credentials,
+  })
+
+  // Persistir SocialPost si tenemos remixId
+  if (payload.remixId) {
+    await prisma.socialPost.createMany({
+      data: results.map((r) => ({
+        remixId: payload.remixId as string,
+        clientId: payload.clientId,
+        platform: r.platform,
+        status: r.status === "error" ? "error" : "published",
+        postUrl: r.postUrl,
+        error: r.error,
+      })),
+    })
+
+    const allPublished = results.every((r) => r.status === "published")
+    const anyPublished = results.some((r) => r.status === "published")
+    const overall = allPublished ? "published" : anyPublished ? "partially_published" : "draft"
+
+    await prisma.remix.update({
+      where: { id: payload.remixId },
+      data: { status: overall },
+    })
+  }
+
+  const succeeded = results.filter((r) => r.status === "published").length
+  onProgress?.({
+    percent: 100,
+    stage: "done",
+    message: `Publicado en ${succeeded}/${total} plataformas`,
+  })
+
+  return { results }
+}
+
 export async function processJob(
   jobId: string,
-  onProgress?: (progress: RemixProgress) => void,
+  onProgress?: (progress: JobProgress) => void,
   retryConfig: RetryConfig = DEFAULT_RETRY,
 ): Promise<void> {
   const job = await prisma.job.findUnique({ where: { id: jobId } })
@@ -95,6 +205,22 @@ export async function processJob(
               },
             })
           }
+          break
+        }
+        case "download": {
+          result = await handleDownload(jobId, payload, onProgress)
+          await prisma.job.update({
+            where: { id: jobId },
+            data: { progress: 90 },
+          })
+          break
+        }
+        case "publish": {
+          result = await handlePublish(jobId, job.userId, payload, onProgress)
+          await prisma.job.update({
+            where: { id: jobId },
+            data: { progress: 90 },
+          })
           break
         }
         default:

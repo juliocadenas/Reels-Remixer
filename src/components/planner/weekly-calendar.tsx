@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { useClient } from "@/lib/client-store"
+import { ABTestPanel } from "@/components/ab-test-panel"
 import {
   ArrowLeft,
   ArrowRight,
@@ -202,7 +203,12 @@ export function WeeklyCalendar() {
                         {slot.copy}
                       </p>
                     )}
-                    <div className="mt-1 flex gap-1">
+                    {slot.script && !slot.copy && (
+                      <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">
+                        {slot.script}
+                      </p>
+                    )}
+                    <div className="mt-1 flex flex-wrap gap-1">
                       {slot.status === "planned" && (
                         <button
                           onClick={() => updateSlotStatus(slot.id, "produced")}
@@ -216,6 +222,11 @@ export function WeeklyCalendar() {
                           <Film className="h-3 w-3" />
                         </span>
                       )}
+                      <ABTestPanel
+                        slotId={slot.id}
+                        topic={slot.copy || slot.script || slot.contentType}
+                        platform={slot.platform}
+                      />
                     </div>
                   </div>
                 ))}

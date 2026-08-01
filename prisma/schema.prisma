@@ -145,8 +145,30 @@ model ContentSlot {
   client   Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
   strategy Strategy? @relation(fields: [strategyId], references: [id])
   remix    Remix?   @relation(fields: [remixId], references: [id])
+  variants CopyVariant[]
 
   @@map("content_slots")
+}
+
+/// Variante de copy para A/B testing (2+ por ContentSlot)
+model CopyVariant {
+  id           String    @id @default(cuid())
+  slotId       String    @map("slot_id")
+  variant      String    // "A" | "B"
+  content      String
+  isWinner     Boolean   @default(false)
+  ctr          Float?
+  impressions  Int       @default(0)
+  clicks       Int       @default(0)
+  postedAt     DateTime? @map("posted_at")
+  postId       String?   @map("post_id")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  slot ContentSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+
+  @@unique([slotId, variant])
+  @@map("copy_variants")
 }
 
 /// Video descargado / remixado (core existente)
