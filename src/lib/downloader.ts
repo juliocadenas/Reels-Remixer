@@ -3,18 +3,6 @@ import { readdirSync } from "fs"
 import { detectPlatform, extractVideoId, type Platform } from "./platforms"
 import type { DownloadResult } from "./types"
 
-let ytdlMod: typeof import("@distube/ytdl-core") | null = null
-
-async function getYtdl() {
-  if (!ytdlMod) {
-    const m = await import("@distube/ytdl-core")
-    ytdlMod = "default" in m
-      ? (m as unknown as { default: typeof import("@distube/ytdl-core") }).default
-      : (m as unknown as typeof import("@distube/ytdl-core"))
-  }
-  return ytdlMod
-}
-
 /** Validates that a URL is a safe http/https URL to prevent command injection */
 export function validateUrl(url: string): string {
   if (typeof url !== "string" || url.length > 2048) {
@@ -90,44 +78,8 @@ function downloadWithYtdlp(url: string, platform: string, videoId: string): Down
   }
 }
 
-async function downloadYouTube(videoId: string): Promise<DownloadResult> {
-  const ytdl = await getYtdl()
-  const info = await ytdl.getInfo(videoId)
-  const format = ytdl.chooseFormat(info.formats, {
-    quality: "highestvideo",
-    filter: "videoandaudio",
-  })
-
-  if (!format) throw new Error("No suitable format found for YouTube video")
-
-  const filename = `youtube-${videoId}-${Date.now()}.mp4`
-  const filePath = `uploads/${filename}`
-
-  const { pipeline } = await import("stream/promises")
-  const { createWriteStream } = await import("fs")
-  const { mkdir } = await import("fs/promises")
-
-  await mkdir("storage/uploads", { recursive: true })
-
-  const response = await fetch(format.url)
-  if (!response.ok || !response.body) throw new Error("Failed to download video")
-
-  const writer = createWriteStream(`storage/${filePath}`)
-  await pipeline(response.body as unknown as NodeJS.ReadableStream, writer)
-
-  const bestThumb = info.videoDetails.thumbnails.sort((a, b) => b.width - a.width)[0]
-
-  return {
-    filePath,
-    meta: {
-      platform: "youtube",
-      videoId,
-      title: info.videoDetails.title,
-      duration: parseInt(info.videoDetails.lengthSeconds, 10),
-      thumbnail: bestThumb?.url,
-      author: info.videoDetails.author.name,
-    },
-  }
+async function downloadYouTube(videoId: string, url: string): Promise<DownloadResult> {
+  return downloadWithYtdlp(url, "youtube", videoId)
 }
 
 async function downloadInstagram(id: string, url: string): Promise<DownloadResult> {
@@ -143,7 +95,7 @@ async function unknownPlatform(id: string, url: string): Promise<DownloadResult>
 }
 
 const downloaders: Record<Platform, (id: string, url: string) => Promise<DownloadResult>> = {
-  youtube: (id) => downloadYouTube(id),
+  youtube: (id, url) => downloadYouTube(id, url),
   instagram: downloadInstagram,
   tiktok: downloadTikTok,
   unknown: unknownPlatform,
