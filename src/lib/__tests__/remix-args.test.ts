@@ -12,7 +12,7 @@ import {
   buildCaptionsFilter,
   buildMusicAudio,
 } from "../remix-args"
-import type { RemixOptions } from "../remixer"
+import type { RemixOptions } from "../remix-args"
 
 describe("remix-args", () => {
   describe("getAspectTarget", () => {

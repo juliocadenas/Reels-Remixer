@@ -254,7 +254,7 @@ export default function Home() {
                   <CardContent>
                     {result.filePath.endsWith(".mp4") ? (
                       <video
-                        src={`/${result.filePath}`}
+                        src={`/api/media/${result.filePath}`}
                         controls
                         className="w-full rounded-lg"
                         style={{ maxHeight: 400 }}
