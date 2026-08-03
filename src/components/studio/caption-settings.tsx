@@ -60,13 +60,20 @@ export function CaptionSettings({
             ))}
         </div>
         {enabled && (
-          <textarea
-            value={text}
-            onChange={(e) => onChangeText(e.target.value)}
-            placeholder="Escribe el texto para los subtítulos (se sincronizarán automáticamente)..."
-            rows={4}
-            className="w-full rounded-lg border border-border bg-background p-2 text-xs focus:border-purple-500/50 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-          />
+          <>
+            <textarea
+              value={text}
+              onChange={(e) => onChangeText(e.target.value)}
+              placeholder="Escribe el texto para los subtítulos (se sincronizarán automáticamente)..."
+              rows={4}
+              className="w-full rounded-lg border border-border bg-background p-2 text-xs focus:border-purple-500/50 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+            />
+            {!text.trim() && (
+              <p className="text-[11px] text-amber-500">
+                Escribe el texto: sin texto, el remix no incluirá subtítulos.
+              </p>
+            )}
+          </>
         )}
       </CardContent>
     </Card>

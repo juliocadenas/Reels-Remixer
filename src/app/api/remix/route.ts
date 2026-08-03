@@ -1,8 +1,18 @@
 import { NextRequest, NextResponse } from "next/server"
+import { access } from "fs/promises"
 import path from "path"
 import { getSession } from "@/lib/auth"
 import { enqueueJob } from "@/lib/job-queue"
 import { remixSchema } from "@/lib/schemas"
+
+async function fileExists(absPath: string): Promise<boolean> {
+  try {
+    await access(absPath)
+    return true
+  } catch {
+    return false
+  }
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -29,6 +39,24 @@ export async function POST(request: NextRequest) {
     const absInput = path.isAbsolute(inputFile)
       ? inputFile
       : path.resolve(process.cwd(), "storage", inputFile)
+
+    if (!(await fileExists(absInput))) {
+      return NextResponse.json(
+        { error: "El video original no existe. Descárgalo de nuevo desde la página principal." },
+        { status: 404 }
+      )
+    }
+
+    const uploadsDir = path.resolve(process.cwd(), "storage", "uploads")
+    for (const asset of [watermarkFile, reactionFile, musicFile]) {
+      if (!asset) continue
+      if (!(await fileExists(path.join(uploadsDir, path.basename(asset))))) {
+        return NextResponse.json(
+          { error: `El archivo "${asset}" ya no existe. Vuelve a subirlo.` },
+          { status: 404 }
+        )
+      }
+    }
 
     const jobId = await enqueueJob("remix", session.user.id, {
       absInput,

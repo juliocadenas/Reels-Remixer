@@ -2,9 +2,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { POST } from "../route"
 import { mockRequest } from "../../../../__test_utils__/mock-request"
 
-const { mockGetSession, mockEnqueue } = vi.hoisted(() => ({
+const { mockGetSession, mockEnqueue, mockAccess } = vi.hoisted(() => ({
   mockGetSession: vi.fn(),
   mockEnqueue: vi.fn().mockResolvedValue("job-abc123"),
+  mockAccess: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock("../../../../lib/auth", () => ({
@@ -12,6 +13,9 @@ vi.mock("../../../../lib/auth", () => ({
 }))
 vi.mock("../../../../lib/job-queue", () => ({
   enqueueJob: mockEnqueue,
+}))
+vi.mock("fs/promises", () => ({
+  access: mockAccess,
 }))
 
 describe("/api/remix POST", () => {
@@ -28,6 +32,8 @@ describe("/api/remix POST", () => {
       user: { id: "user-123", email: "u@agency.local" },
     } as never)
     mockEnqueue.mockClear()
+    mockAccess.mockReset()
+    mockAccess.mockResolvedValue(undefined)
   })
 
   it("requiere autenticación", async () => {
@@ -56,5 +62,27 @@ describe("/api/remix POST", () => {
         options: expect.objectContaining({ aspectRatio: "9:16", trimEnd: 30 }),
       }),
     )
+  })
+
+  it("retorna 404 si el video de entrada no existe", async () => {
+    mockAccess.mockRejectedValue(new Error("ENOENT"))
+    const res = await POST(mockRequest({ body }))
+    expect(res.status).toBe(404)
+    const json = await res.json()
+    expect(json.error).toContain("video original no existe")
+    expect(mockEnqueue).not.toHaveBeenCalled()
+  })
+
+  it("retorna 404 si un asset (watermark) no existe", async () => {
+    mockAccess.mockImplementation(async (p: string) => {
+      if (p.includes("logo.png")) throw new Error("ENOENT")
+    })
+    const res = await POST(
+      mockRequest({ body: { ...body, watermarkFile: "uploads/logo.png" } }),
+    )
+    expect(res.status).toBe(404)
+    const json = await res.json()
+    expect(json.error).toContain("logo.png")
+    expect(mockEnqueue).not.toHaveBeenCalled()
   })
 })

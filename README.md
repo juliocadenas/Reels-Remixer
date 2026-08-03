@@ -25,7 +25,8 @@ npm run dev
 | `npm run build` | Build de producción |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript sin emitir |
-| `npm run test` | Vitest |
+| `npm run test` | Vitest (suite completa) |
+| `npm run test:coverage` | Vitest con coverage (umbrales en `vitest.config.ts`) |
 
 ## Arquitectura
 
@@ -38,14 +39,18 @@ src/
 │   └── login/        # Autenticación
 ├── components/       # UI (studio panels, planner, strategy)
 ├── lib/
-│   ├── ai/           # Gateway multi-provider (OpenRouter, OpenAI, Anthropic, Gemini, Ollama, vLLM, ComfyUI)
-│   ├── publishers/   # Publicación por plataforma (YouTube, Instagram, TikTok, LinkedIn)
-│   ├── remixer.ts    # Remix síncrono (FFmpeg)
-│   ├── remixer-async.ts  # Remix asíncrono con progreso
-│   ├── job-queue.ts  # Cola de jobs (DB-backed)
-│   ├── downloader.ts # Descarga de videos (yt-dlp / ytdl-core)
-│   ├── cleanup.ts    # Limpieza programada de archivos
-│   └── schemas.ts    # Validación Zod compartida
+│   ├── ai/               # Gateway multi-provider (OpenRouter, OpenAI, Anthropic, Gemini, Ollama, vLLM, ComfyUI)
+│   ├── publishers/       # Publicación por plataforma (YouTube, Instagram, TikTok, LinkedIn)
+│   ├── analytics/        # Sincronización de métricas por plataforma
+│   ├── remix-args.ts     # Construcción del plan de remix (filtergraph) — puro, testeable
+│   ├── remixer.ts        # Remix síncrono (FFmpeg)
+│   ├── remixer-async.ts  # Remix asíncrono con progreso SSE (path de producción del worker)
+│   ├── remix-worker.ts   # Ejecuta remix en un worker_thread aislado (opt-in vía USE_WORKER_THREADS)
+│   ├── job-queue.ts      # Cola de jobs (DB-backed, handlers download/remix/publish)
+│   ├── downloader.ts     # Descarga de videos (yt-dlp subprocess — unificado para todas las plataformas)
+│   ├── cleanup.ts        # Limpieza programada de archivos y jobs antiguos
+│   ├── db.ts             # Cliente Prisma (SQLite en WAL + busy_timeout para concurrencia)
+│   └── schemas.ts        # Validación Zod compartida
 └── middleware.ts     # Rate limiting por IP
 ```
 
@@ -59,6 +64,7 @@ Ver `.env.example` para la lista completa. Categorías:
 - **OAuth plataformas**: `INSTAGRAM_*`, `TIKTOK_*`, `YOUTUBE_*`, `LINKEDIN_*`
 - **Storage**: `FILE_TTL_DAYS` (días antes de borrar archivos, default 7)
 - **Cron**: `CRON_SECRET`
+- **Worker**: `USE_WORKER_THREADS` (`"1"` opt-in para remix en worker_thread aislado, default off), `FFMPEG_TIMEOUT_MS` (timeout del remix async, default 300000ms)
 
 ## Endpoints de cron
 
@@ -66,8 +72,11 @@ Ver `.env.example` para la lista completa. Categorías:
 |------|-------------|
 | `GET /api/cron/publish` | Publica content slots programados |
 | `GET /api/cron/cleanup` | Borra archivos expirados y jobs antiguos |
+| `GET /api/cron/process-jobs` | Procesa jobs stale de la cola (download/remix/publish) |
 
 Protegidos con `Authorization: Bearer <CRON_SECRET>`.
+
+El cliente consulta el estado de jobs asíncronos vía `GET /api/jobs/[id]` (estado y progreso para polling).
 
 ## Stack
 

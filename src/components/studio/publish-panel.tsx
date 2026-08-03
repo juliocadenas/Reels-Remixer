@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Camera, Loader2, Music, Send, Video } from "lucide-react"
+import { Camera, Loader2, Music, Send, Users, Video } from "lucide-react"
 
 interface PublishResult {
   platform: string
@@ -24,6 +24,7 @@ const PLATFORM_OPTIONS = [
   { id: "instagram", label: "Instagram", icon: Camera },
   { id: "tiktok", label: "TikTok", icon: Music },
   { id: "youtube", label: "YouTube", icon: Video },
+  { id: "linkedin", label: "LinkedIn", icon: Users },
 ] as const
 
 /**

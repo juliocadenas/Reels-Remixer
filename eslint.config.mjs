@@ -23,6 +23,8 @@ const eslintConfig = defineConfig([
     ".gstack/**",
     // Artefactos locales
     "storage/**",
+    "coverage/**",
+    ".husky/_/**",
   ]),
 ]);
 

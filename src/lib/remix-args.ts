@@ -120,6 +120,17 @@ export function escapeFFmpegPath(p: string): string {
   return p.replace(/\\/g, "/").replace(/:/g, "\\:")
 }
 
+/**
+ * Devuelve un path apto para filtros ffmpeg (subtitles=, amovie=).
+ * Relativiza a cwd para evitar el drive-letter colon (C:) que el parser
+ * interno del filtro subtitles no soporta en Windows; si no es posible
+ * relativizar (otro drive), cae al escape absoluto de escapeFFmpegPath.
+ */
+function toFFmpegFilterPath(p: string): string {
+  const rel = path.relative(process.cwd(), p)
+  return escapeFFmpegPath(rel)
+}
+
 export function buildCaptionsFilter(
   escapedSrtPath: string,
   style: NonNullable<RemixOptions["captionStyle"]>,
@@ -274,7 +285,7 @@ export function buildRemixPlan(
   if (needCaption) {
     srtFile = path.join(fsContext.outputDir, `${outId}.srt`)
     // NOTE: escritura de SRT es IO — la hace el caller, aquí solo calculamos el path.
-    const escSrt = escapeFFmpegPath(srtFile)
+    const escSrt = toFFmpegFilterPath(srtFile)
     const { filter, label } = buildCaptionsFilter(escSrt, options.captionStyle || "white", lastV)
     vfParts.push(filter)
     lastV = label
@@ -282,7 +293,7 @@ export function buildRemixPlan(
 
   let audioMap = "0:a?"
   if (music) {
-    const { filters, audioMap: am } = buildMusicAudio(escapeFFmpegPath(music), options.musicVolume ?? 30)
+    const { filters, audioMap: am } = buildMusicAudio(toFFmpegFilterPath(music), options.musicVolume ?? 30)
     afParts.push(...filters)
     audioMap = am
   }

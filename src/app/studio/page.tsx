@@ -173,11 +173,29 @@ function StudioContent() {
         }
       }
 
-      es.onerror = () => {
-        setError("Conexión perdida con el servidor")
-        setRemixing(false)
+      es.onerror = async () => {
         es.close()
         eventSourceRef.current = null
+        try {
+          const check = await fetch(`/api/jobs/${data.jobId}`)
+          const jobData = await check.json()
+          const job = jobData.job
+          if (check.ok && job?.status === "done") {
+            setResult(job.result)
+            setProgress(100)
+            setRemixing(false)
+            return
+          }
+          if (check.ok && job?.status === "failed") {
+            setError(job.error || "Remix failed")
+            setRemixing(false)
+            return
+          }
+        } catch {
+          // fallback below
+        }
+        setError("Conexión perdida con el servidor. Revisa el estado del remix recargando la página.")
+        setRemixing(false)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Remix failed")
