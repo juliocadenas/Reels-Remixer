@@ -61,7 +61,10 @@ async function handleDownload(
 ) {
   onProgress?.({ percent: 5, stage: "downloading", message: "Iniciando descarga..." })
 
-  const result = await downloadFromUrl(payload.url)
+  const result = await downloadFromUrl(payload.url, (pct) => {
+    const scaled = 5 + Math.round(pct * 0.75)
+    onProgress?.({ percent: scaled, stage: "downloading", message: `Descargando: ${pct}%` })
+  })
 
   await prisma.job.update({
     where: { id: jobId },

@@ -1,4 +1,4 @@
-import { execFileSync } from "child_process"
+import { execFile } from "child_process"
 import { readdirSync } from "fs"
 import { detectPlatform, extractVideoId, type Platform } from "./platforms"
 import type { DownloadResult } from "./types"
@@ -21,7 +21,7 @@ export function validateUrl(url: string): string {
     throw new Error("Invalid URL protocol")
   }
 
-  // Block URLs with shell-special characters (defense-in-depth with execFileSync)
+  // Block URLs with shell-special characters (defense-in-depth with execFile)
   // & is valid in URLs (query separators), ; is blocked as defense-in-depth
   if (/[;`$|<>(){}!#~\n\r]/.test(url)) {
     throw new Error("URL contains invalid characters")
@@ -30,14 +30,24 @@ export function validateUrl(url: string): string {
   return parsed.href
 }
 
-function getYtdlpJson(url: string) {
-  const safeUrl = validateUrl(url)
-  const out = execFileSync("yt-dlp", ["--dump-json", "--no-download", safeUrl], {
-    encoding: "utf-8",
-    timeout: 30000,
-    maxBuffer: 1024 * 1024,
+function execFileAsync(
+  cmd: string,
+  args: string[],
+  timeout: number,
+  maxBuffer = 1024 * 1024,
+): Promise<{ stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    execFile(cmd, args, { encoding: "utf-8", timeout, maxBuffer }, (error, stdout, stderr) => {
+      if (error) reject(error)
+      else resolve({ stdout, stderr })
+    })
   })
-  return JSON.parse(out.trim().split("\n")[0]) as {
+}
+
+async function getYtdlpJson(url: string) {
+  const safeUrl = validateUrl(url)
+  const { stdout } = await execFileAsync("yt-dlp", ["--dump-json", "--no-download", safeUrl], 30000)
+  return JSON.parse(stdout.trim().split("\n")[0]) as {
     id: string
     title: string
     duration?: number
@@ -46,20 +56,38 @@ function getYtdlpJson(url: string) {
   }
 }
 
-function downloadWithYtdlp(url: string, platform: string, videoId: string): DownloadResult {
+async function downloadWithYtdlp(
+  url: string,
+  platform: string,
+  videoId: string,
+  onProgress?: (percent: number) => void,
+): Promise<DownloadResult> {
   const safeUrl = validateUrl(url)
-  const info = getYtdlpJson(safeUrl)
+  const info = await getYtdlpJson(safeUrl)
   const filename = `${platform}-${videoId}-${Date.now()}.%(ext)s`
   const output = `storage/uploads/${filename}`
 
-  execFileSync("yt-dlp", [
-    "-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-    "-o", output,
-    safeUrl,
-  ], {
-    timeout: 180000,
-    encoding: "utf-8",
-    maxBuffer: 50 * 1024 * 1024,
+  await new Promise<void>((resolve, reject) => {
+    const child = execFile(
+      "yt-dlp",
+      [
+        "-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+        "--newline",
+        "-o", output,
+        safeUrl,
+      ],
+      { encoding: "utf-8", timeout: 180000, maxBuffer: 50 * 1024 * 1024 },
+      (error) => (error ? reject(error) : resolve()),
+    )
+
+    if (onProgress && child.stdout) {
+      child.stdout.on("data", (chunk: Buffer) => {
+        for (const line of chunk.toString().split("\n")) {
+          const match = line.match(/\[download\]\s+(\d+(?:\.\d+)?)%/)
+          if (match) onProgress(Math.min(100, parseFloat(match[1])))
+        }
+      })
+    }
   })
 
   const files = readdirSync("storage/uploads")
@@ -78,30 +106,33 @@ function downloadWithYtdlp(url: string, platform: string, videoId: string): Down
   }
 }
 
-async function downloadYouTube(videoId: string, url: string): Promise<DownloadResult> {
-  return downloadWithYtdlp(url, "youtube", videoId)
+async function downloadYouTube(videoId: string, url: string, onProgress?: (percent: number) => void): Promise<DownloadResult> {
+  return downloadWithYtdlp(url, "youtube", videoId, onProgress)
 }
 
-async function downloadInstagram(id: string, url: string): Promise<DownloadResult> {
-  return downloadWithYtdlp(url, "instagram", id)
+async function downloadInstagram(id: string, url: string, onProgress?: (percent: number) => void): Promise<DownloadResult> {
+  return downloadWithYtdlp(url, "instagram", id, onProgress)
 }
 
-async function downloadTikTok(id: string, url: string): Promise<DownloadResult> {
-  return downloadWithYtdlp(url, "tiktok", id)
+async function downloadTikTok(id: string, url: string, onProgress?: (percent: number) => void): Promise<DownloadResult> {
+  return downloadWithYtdlp(url, "tiktok", id, onProgress)
 }
 
 async function unknownPlatform(id: string, url: string): Promise<DownloadResult> {
   throw new Error(`Unsupported platform for URL: ${url}`)
 }
 
-const downloaders: Record<Platform, (id: string, url: string) => Promise<DownloadResult>> = {
-  youtube: (id, url) => downloadYouTube(id, url),
+const downloaders: Record<Platform, (id: string, url: string, onProgress?: (percent: number) => void) => Promise<DownloadResult>> = {
+  youtube: (id, url, onProgress) => downloadYouTube(id, url, onProgress),
   instagram: downloadInstagram,
   tiktok: downloadTikTok,
   unknown: unknownPlatform,
 }
 
-export async function downloadFromUrl(url: string): Promise<DownloadResult> {
+export async function downloadFromUrl(
+  url: string,
+  onProgress?: (percent: number) => void,
+): Promise<DownloadResult> {
   const platform = detectPlatform(url)
   const videoId = extractVideoId(url, platform)
 
@@ -109,5 +140,5 @@ export async function downloadFromUrl(url: string): Promise<DownloadResult> {
     throw new Error(`Could not extract video ID from URL for platform: ${platform}`)
   }
 
-  return downloaders[platform](videoId, url)
+  return downloaders[platform](videoId, url, onProgress)
 }

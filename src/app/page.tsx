@@ -26,7 +26,7 @@ import {
   Wand2,
 } from "lucide-react"
 import Image from "next/image"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { UserMenu } from "@/components/user-menu"
@@ -43,6 +43,12 @@ interface VideoResult {
     thumbnail?: string
     author?: string
   }
+}
+
+interface DownloadProgress {
+  percent: number
+  stage: string
+  message?: string
 }
 
 const platforms = [
@@ -77,6 +83,62 @@ export default function Home() {
   const [downloading, setDownloading] = useState(false)
   const [result, setResult] = useState<VideoResult | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [progress, setProgress] = useState<DownloadProgress | null>(null)
+  const eventSourceRef = useRef<EventSource | null>(null)
+
+  useEffect(() => {
+    return () => eventSourceRef.current?.close()
+  }, [])
+
+  async function pollJob(jobId: string, remixId?: string) {
+    try {
+      const res = await fetch(`/api/jobs/${jobId}`)
+      if (!res.ok) {
+        setError("Se perdió la conexión con la descarga. Intenta de nuevo.")
+        return
+      }
+      const data = await res.json()
+      if (data.job?.status === "done") {
+        setResult({ ...(data.job.result ?? {}), remixId })
+      } else if (data.job?.status === "failed") {
+        setError(data.job.error || "Error en la descarga")
+      } else {
+        setError("La descarga sigue en curso. Revisa tu Historial en un momento.")
+      }
+    } catch {
+      setError("Se perdió la conexión con la descarga. Intenta de nuevo.")
+    }
+  }
+
+  function waitForDownload(jobId: string, remixId?: string) {
+    return new Promise<void>((resolve) => {
+      const es = new EventSource(`/api/jobs/${jobId}/stream`)
+      eventSourceRef.current = es
+
+      es.onmessage = (event) => {
+        const data = JSON.parse(event.data)
+        if (data.status === "processing" && data.progress) {
+          setProgress(data.progress)
+        } else if (data.status === "done") {
+          es.close()
+          eventSourceRef.current = null
+          setResult({ ...(data.result ?? {}), remixId })
+          resolve()
+        } else if (data.status === "failed") {
+          es.close()
+          eventSourceRef.current = null
+          setError(data.error || "Error en la descarga")
+          resolve()
+        }
+      }
+
+      es.onerror = () => {
+        es.close()
+        eventSourceRef.current = null
+        pollJob(jobId, remixId).then(resolve)
+      }
+    })
+  }
 
   async function handleDownload() {
     if (!url.trim()) return
@@ -84,18 +146,24 @@ export default function Home() {
     setDownloading(true)
     setError(null)
     setResult(null)
+    setProgress(null)
 
     try {
       const res = await fetch("/api/download", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: url.trim() }),
+        body: JSON.stringify({ url: url.trim(), async: true }),
       })
 
       const data = await res.json()
 
       if (!res.ok) {
         throw new Error(data.error || "Error al descargar")
+      }
+
+      if (data.async && data.jobId) {
+        await waitForDownload(data.jobId, data.remixId)
+        return
       }
 
       setResult(data)
@@ -223,6 +291,28 @@ export default function Home() {
             {error && (
               <div className="mx-auto mt-6 max-w-xl rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
                 {error}
+              </div>
+            )}
+
+            {/* Progreso de descarga */}
+            {downloading && progress && (
+              <div className="mx-auto mt-6 max-w-xl">
+                <div className="rounded-xl border border-border/50 bg-card/50 p-4 text-left backdrop-blur-sm">
+                  <div className="mb-2 flex items-center justify-between gap-4">
+                    <span className="truncate text-sm text-muted-foreground">
+                      {progress.message ?? "Descargando..."}
+                    </span>
+                    <span className="shrink-0 font-mono text-xs text-foreground">
+                      {progress.percent}%
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-300"
+                      style={{ width: `${progress.percent}%` }}
+                    />
+                  </div>
+                </div>
               </div>
             )}
 

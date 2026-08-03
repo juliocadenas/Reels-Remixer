@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { downloadFromUrl } from "@/lib/downloader"
+import { detectPlatform } from "@/lib/platforms"
+import { enqueueJob } from "@/lib/job-queue"
 import { rateLimiters, getClientIp } from "@/lib/rate-limiter"
 import { prisma } from "@/lib/db"
 import { getSession } from "@/lib/auth"
@@ -26,9 +28,34 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const session = await getSession()
+
+    // Modo async: encolamos un job de descarga para mostrar progreso vía SSE.
+    // Requiere sesión (los jobs están ligados a un usuario).
+    if (parsed.data.async && session) {
+      const platform = detectPlatform(url)
+      const remix = await prisma.remix.create({
+        data: {
+          userId: session.user.id,
+          sourceUrl: url,
+          platform,
+          status: "downloading",
+        },
+      })
+      const jobId = await enqueueJob("download", session.user.id, {
+        url,
+        remixId: remix.id,
+      })
+      return NextResponse.json({
+        success: true,
+        async: true,
+        jobId,
+        remixId: remix.id,
+      })
+    }
+
     const result = await downloadFromUrl(url)
 
-    const session = await getSession()
     if (session) {
       const remix = await prisma.remix.create({
         data: {

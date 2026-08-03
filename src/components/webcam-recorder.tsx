@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button"
 import { Camera, Loader2, StopCircle, Video, VideoOff } from "lucide-react"
-import { useRef, useState, useEffect } from "react"
+import { useRef, useState, useEffect, useMemo } from "react"
 
 interface WebcamRecorderProps {
   onRecordingComplete: (fileName: string) => void
@@ -29,9 +29,6 @@ export function WebcamRecorder({ onRecordingComplete }: WebcamRecorderProps) {
       })
       setStream(s)
       setCameraActive(true)
-      if (videoRef.current) {
-        videoRef.current.srcObject = s
-      }
     } catch {
       setError("No se pudo acceder a la cámara. Permiso denegado o cámara no disponible.")
     }
@@ -100,6 +97,18 @@ export function WebcamRecorder({ onRecordingComplete }: WebcamRecorderProps) {
     chunksRef.current = []
   }
 
+  const recordedUrl = useMemo(
+    () => (recordedBlob ? URL.createObjectURL(recordedBlob) : null),
+    [recordedBlob],
+  )
+
+  // Asigna el stream al <video> una vez montado (el elemento solo existe con cameraActive).
+  useEffect(() => {
+    if (videoRef.current && stream && !recordedBlob) {
+      videoRef.current.srcObject = stream
+    }
+  }, [stream, recordedBlob, cameraActive])
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
@@ -107,21 +116,31 @@ export function WebcamRecorder({ onRecordingComplete }: WebcamRecorderProps) {
     }
   }, [stream])
 
+  // Revoca la URL del blob al desmontar o cambiar
+  useEffect(() => {
+    return () => {
+      if (recordedUrl) URL.revokeObjectURL(recordedUrl)
+    }
+  }, [recordedUrl])
+
   if (!cameraActive) {
     return (
-      <Button variant="outline" size="sm" onClick={startCamera} className="gap-2">
-        <Camera className="h-4 w-4" />
-        Grabar reacción
-      </Button>
+      <div className="space-y-2">
+        <Button variant="outline" size="sm" onClick={startCamera} className="gap-2">
+          <Camera className="h-4 w-4" />
+          Grabar reacción
+        </Button>
+        {error && <p className="text-xs text-destructive">{error}</p>}
+      </div>
     )
   }
 
   return (
     <div className="space-y-3">
       <div className="relative overflow-hidden rounded-lg bg-black">
-        {recordedBlob ? (
+        {recordedUrl ? (
           <video
-            src={URL.createObjectURL(recordedBlob)}
+            src={recordedUrl}
             controls
             className="w-full max-h-48 object-contain"
           />

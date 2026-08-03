@@ -2,6 +2,7 @@ import { z } from "zod"
 
 export const downloadSchema = z.object({
   url: z.string().url().max(2048),
+  async: z.boolean().optional(),
 })
 
 export const remixSchema = z.object({
