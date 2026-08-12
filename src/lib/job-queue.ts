@@ -36,6 +36,24 @@ function calculateBackoff(attempt: number, config: RetryConfig): number {
   return delay + Math.random() * 1000 // jitter
 }
 
+export async function withRetry<T>(
+  operation: () => Promise<T>,
+  currentAttempt: number = 0,
+  options: { label: string } = { label: "" }
+): Promise<T> {
+  try {
+    return await operation()
+  } catch (error) {
+    if (currentAttempt >= DEFAULT_RETRY.maxRetries) {
+      throw error
+    }
+    const delay = calculateBackoff(currentAttempt, DEFAULT_RETRY)
+    console.warn(`[Job Retry] Error en ${options.label}. Intento ${currentAttempt}/${DEFAULT_RETRY.maxRetries}. Reintentando en ${delay}ms...`)
+    await sleep(delay)
+    return withRetry(operation, currentAttempt + 1, options)
+  }
+}
+
 export async function enqueueJob(type: JobType, userId: string, payload: unknown): Promise<string> {
   const job = await prisma.job.create({
     data: {
